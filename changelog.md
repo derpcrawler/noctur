@@ -1,3 +1,27 @@
+## 1.6.0-beta.1
+
+### New
+
+- Noctur is rewritten in Rust as a native app for macOS and Windows, with no Electron and no built-in browser. It starts faster and uses less memory.
+- Liquid Glass is drawn by Noctur's own GPU shaders, through Metal on macOS and Vulkan on Windows, in place of a browser's CSS effects. It stays smooth even on large screens.
+- The window opens instantly, and closing it frees its memory right away.
+- Windows: the installer sets up the rights for TUN, so the first start needs no administrator prompt.
+- Betas update to newer betas and to the final release.
+
+### Improved
+
+- Subscription updates give up after a minute instead of hanging.
+- Core downloads fall back to a direct connection when the proxy can't reach GitHub.
+- Small interface improvements and tweaks.
+
+### Fixed
+
+- Noctur turns off the system proxy only if it set it, so a company proxy stays in place.
+- A failed Connect shows the connection as off, with the reason.
+- You can switch away from a profile the core refuses without restarting Noctur.
+- Updating a subscription keeps the changes you made to it in the meantime.
+- Bug fixes.
+
 ## 1.5.5
 
 ### New
