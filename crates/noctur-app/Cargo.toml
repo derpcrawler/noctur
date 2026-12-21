@@ -1,0 +1,58 @@
+[package]
+name = "noctur-app"
+description = "Noctur: the window and the menu bar item over noctur-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "noctur"
+path = "src/main.rs"
+test = false
+
+[features]
+# The development build's frame log (src/frame_log.rs); scripts/dev-app.sh turns it on.
+frame-log = []
+# The packaged app (src/release.rs): its real name, places, commands and the TUN. Only the packaging scripts
+# turn it on; without it every build is a development build (src/development.rs).
+release = []
+
+[dependencies]
+base64 = "0.23"
+# Random bytes for a new controller secret; already in the build through other crates.
+getrandom = "0.4"
+# System-wide shortcuts on macOS and Windows, from the makers of tray-icon.
+global-hotkey = "0.11"
+bytemuck = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+iced = { version = "0.14", default-features = false, features = ["advanced", "crisp", "image-without-codecs", "svg", "tokio", "web-colors", "wgpu"] }
+# For drawing a shape of our own from a widget, and for pictures without a window; iced brings both anyway.
+iced_runtime = "0.14"
+iced_wgpu = { version = "0.14", default-features = false }
+# The file name mihomo gives a provider without a path is the MD5 of its link.
+md-5 = "0.10"
+# The schema's patterns, and the lines of a YAML file for its problems.
+regex = "1"
+saphyr-parser = "0.4"
+image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
+noctur-core = { path = "../noctur-core" }
+percent-encoding = "2"
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "rt", "signal", "sync", "time"] }
+tray-icon = { version = "0.28.0", default-features = false }
+unicode-segmentation = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Windows's notifications (WinRT toasts), from the makers of tray-icon.
+tauri-winrt-notification = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen", "NSToolbar", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", features = ["NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSFileManager", "NSGeometry", "NSLocale", "NSNotification", "NSOperation", "NSString", "NSURL", "block2"] }
+objc2-user-notifications = { version = "0.3", features = ["UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter", "block2"] }

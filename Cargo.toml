@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/noctur-app", "crates/noctur-core", "crates/noctur-run"]
+exclude = ["lab", "vendor/iced_wgpu"]
+
+[workspace.package]
+version = "1.6.0-beta.1"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# iced_wgpu 0.14.0 with a few changes, so that a shader can read what is drawn before it: the window's
+# surface is made copyable (vendor/iced_wgpu/NOCTUR.md).
+[patch.crates-io]
+iced_wgpu = { path = "vendor/iced_wgpu" }

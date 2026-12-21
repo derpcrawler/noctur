@@ -1,0 +1,82 @@
+#!/bin/sh
+# Runs as root before the package's files are installed.
+#
+# An installation by hand over a running Noctur (1.5 or 1.6, both at /Applications/Noctur.app) quits it
+# through its own quit, so its core stops and the system proxy it set is cleared: two quit requests in a
+# row skip its question. A note tells postinstall to open it again as the same user; otherwise it would
+# keep running the old version until restarted. Not during a self-update: the updater holds a flag only
+# root can write while installer(8) runs, and opens the app again itself. If Noctur does not quit in time
+# it is left running.
+#
+# 1.5 cannot open itself again after a self-update to 1.6: it starts a helper program in Contents/Frameworks
+# for that, which this package removes. A second note then tells postinstall which process to wait for.
+#
+# The installer replaces the old bundle as a whole (BundleOverwriteAction "upgrade"), so no file of 1.5
+# stays in it.
+#
+# NOCTUR_PKG_ROOT, NOCTUR_PKG_QUIT_WAIT, NOCTUR_PKG_QUIT_REQUEST, NOCTUR_PKG_SELF_UPDATE_FLAG,
+# NOCTUR_PKG_REOPEN_NOTE and NOCTUR_PKG_OPEN_AFTER_NOTE exist for the tests, which run this script against
+# throwaway folders and stand-in programs; the installer sets none of them.
+
+ROOT="${NOCTUR_PKG_ROOT:-}"
+QUIT_WAIT="${NOCTUR_PKG_QUIT_WAIT:-20}"
+APP="$ROOT/Applications/Noctur.app"
+ID="app.noctur.desktop"
+SELF_UPDATE_FLAG="${NOCTUR_PKG_SELF_UPDATE_FLAG:-$ROOT/private/var/run/noctur-self-update}"
+# A fixed path only root can write: macOS can run this script twice in one installation, and the second
+# run finds Noctur already gone, so the note is removed only by postinstall.
+REOPEN_NOTE="${NOCTUR_PKG_REOPEN_NOTE:-$ROOT/private/var/run/noctur-reopen}"
+OPEN_AFTER_NOTE="${NOCTUR_PKG_OPEN_AFTER_NOTE:-$ROOT/private/var/run/noctur-open-after}"
+
+# A path as an extended regular expression, for pgrep.
+ere() {
+    printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'
+}
+
+# Noctur's own process: its program at the start of the command line, where the path is, so a process
+# that only mentions the path in its arguments does not count.
+PATTERN="^$(ere "$APP")/Contents/MacOS/Noctur( |$)"
+
+# With -a also when Noctur itself started the installation.
+running() {
+    pgrep -a -f "$PATTERN" >/dev/null 2>&1
+}
+
+self_update() {
+    [ -f "$SELF_UPDATE_FLAG" ] && [ -n "$(find "$SELF_UPDATE_FLAG" -mmin -10 2>/dev/null)" ]
+}
+
+# From a self-update that did not finish.
+rm -f "$OPEN_AFTER_NOTE"
+
+if running && self_update; then
+    # Only 1.5's bundle has this folder; 1.6 opens its new version itself.
+    if [ -d "$APP/Contents/Frameworks" ]; then
+        pid="$(pgrep -a -f "$PATTERN" | head -n 1)"
+        mkdir -p "$(dirname "$OPEN_AFTER_NOTE")"
+        printf '%s %s\n' "$pid" "$(ps -o uid= -p "$pid" | tr -d ' ')" > "$OPEN_AFTER_NOTE"
+    fi
+elif running; then
+    echo "Noctur preinstall: quitting Noctur for the installation"
+    user="$(stat -f%Su /dev/console 2>/dev/null)"
+    if [ -n "${NOCTUR_PKG_QUIT_REQUEST:-}" ]; then
+        "$NOCTUR_PKG_QUIT_REQUEST" "$ID" &
+    elif [ -n "$user" ] && [ "$user" != "root" ]; then
+        launchctl asuser "$(id -u "$user")" sudo -u "$user" /usr/bin/osascript \
+            -e "tell application id \"$ID\" to quit" -e 'delay 0.2' \
+            -e "tell application id \"$ID\" to quit" >/dev/null 2>&1 &
+    fi
+    n=0
+    while running && [ "$n" -lt "$((QUIT_WAIT * 2))" ]; do
+        sleep 0.5
+        n=$((n + 1))
+    done
+    if running; then
+        echo "Noctur preinstall: Noctur did not quit; restart it after the installation" >&2
+    else
+        mkdir -p "$(dirname "$REOPEN_NOTE")"
+        printf '%s\n' "$user" > "$REOPEN_NOTE"
+    fi
+fi
+
+exit 0

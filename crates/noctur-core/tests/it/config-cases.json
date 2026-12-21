@@ -1,0 +1,1507 @@
+[
+ {
+  "name": "subscription, TUN on",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: true\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "mixed-port": 7890,
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "tun": {
+    "enable": true,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53",
+     "tcp://any:53"
+    ],
+    "strict-route": true,
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ],
+    "dns-mode": "native"
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*.lan",
+     "+.local"
+    ],
+    "default-nameserver": [
+     "77.88.8.8",
+     "77.88.8.1",
+     "1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "77.88.8.8",
+     "77.88.8.1"
+    ],
+    "proxy-server-nameserver": [
+     "https://1.1.1.1/dns-query"
+    ],
+    "nameserver-policy": {
+     "+.apple.com": [
+      "77.88.8.8",
+      "77.88.8.1"
+     ],
+     "+.example.com": [
+      "77.88.8.8",
+      "77.88.8.1",
+      "https://8.8.8.8/dns-query"
+     ],
+     "+.ru": [
+      "https://77.88.8.8/dns-query"
+     ]
+    },
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "sniffer": {
+    "enable": true,
+    "sniff": {
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    }
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN-SUFFIX,ru,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "MATCH,Proxy"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "subscription, disconnected",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "tun": {
+    "enable": false,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53",
+     "tcp://any:53"
+    ],
+    "strict-route": true,
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ]
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*.lan",
+     "+.local"
+    ],
+    "default-nameserver": [
+     "system",
+     "1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "system"
+    ],
+    "proxy-server-nameserver": [
+     "https://1.1.1.1/dns-query"
+    ],
+    "nameserver-policy": {
+     "+.apple.com": "system",
+     "+.example.com": [
+      "system://",
+      "https://8.8.8.8/dns-query"
+     ],
+     "+.ru": [
+      "https://77.88.8.8/dns-query"
+     ]
+    },
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "sniffer": {
+    "enable": true,
+    "sniff": {
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    }
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN-SUFFIX,ru,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "MATCH,Proxy"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "subscription, System Proxy, user's own port",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: true\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\ncustomPorts:\n  - mixed-port\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "mixed-port": 7897,
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "tun": {
+    "enable": false,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53",
+     "tcp://any:53"
+    ],
+    "strict-route": true,
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ]
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*.lan",
+     "+.local"
+    ],
+    "default-nameserver": [
+     "system",
+     "1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "system"
+    ],
+    "proxy-server-nameserver": [
+     "https://1.1.1.1/dns-query"
+    ],
+    "nameserver-policy": {
+     "+.apple.com": "system",
+     "+.example.com": [
+      "system://",
+      "https://8.8.8.8/dns-query"
+     ],
+     "+.ru": [
+      "https://77.88.8.8/dns-query"
+     ]
+    },
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "sniffer": {
+    "enable": true,
+    "sniff": {
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    }
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN-SUFFIX,ru,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "MATCH,Proxy"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "subscription, TUN on, system DNS left alone",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\nautoSetDNSMode: none\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: true\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "mixed-port": 7890,
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "tun": {
+    "enable": true,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53",
+     "tcp://any:53"
+    ],
+    "strict-route": true,
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ]
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*.lan",
+     "+.local"
+    ],
+    "default-nameserver": [
+     "system",
+     "1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "system"
+    ],
+    "proxy-server-nameserver": [
+     "https://1.1.1.1/dns-query"
+    ],
+    "nameserver-policy": {
+     "+.apple.com": "system",
+     "+.example.com": [
+      "system://",
+      "https://8.8.8.8/dns-query"
+     ],
+     "+.ru": [
+      "https://77.88.8.8/dns-query"
+     ]
+    },
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "sniffer": {
+    "enable": true,
+    "sniff": {
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    }
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN-SUFFIX,ru,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "MATCH,Proxy"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "user's DNS, sniffer and TUN settings",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: true\ncontrolSniff: true\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\ncontrolTun: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: true\n  device: mihomo\n  stack: mixed\n  auto-route: false\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address: []\n  mtu: 1500\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: true\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - system\n  proxy-server-nameserver: []\n  direct-nameserver: []\n  nameserver-policy: {}\nsniffer:\n  enable: false\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\nhosts:\n  a.example.com: 127.0.0.1\n",
+  "expected": {
+   "mixed-port": 7890,
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "tun": {
+    "enable": true,
+    "stack": "mixed",
+    "auto-route": false,
+    "dns-hijack": [
+     "any:53"
+    ],
+    "strict-route": true,
+    "mtu": 1500,
+    "dns-mode": "native"
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*",
+     "+.lan",
+     "+.local",
+     "time.*.com",
+     "ntp.*.com",
+     "+.market.xiaomi.com"
+    ],
+    "default-nameserver": [
+     "tls://1.1.1.1"
+    ],
+    "nameserver": [
+     "77.88.8.8",
+     "77.88.8.1"
+    ],
+    "nameserver-policy": {
+     "+.apple.com": [
+      "77.88.8.8",
+      "77.88.8.1"
+     ],
+     "+.example.com": [
+      "77.88.8.8",
+      "77.88.8.1",
+      "https://8.8.8.8/dns-query"
+     ],
+     "+.ru": [
+      "https://77.88.8.8/dns-query"
+     ]
+    },
+    "use-hosts": true,
+    "use-system-hosts": false,
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN-SUFFIX,ru,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "MATCH,Proxy"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   },
+   "hosts": {
+    "a.example.com": "127.0.0.1"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "user's DNS and TUN switched off",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: true\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: true\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\ncontrolTun: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: false\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "mixed-port": 7890,
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "sniffer": {
+    "enable": true,
+    "sniff": {
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    }
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN-SUFFIX,ru,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "MATCH,Proxy"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "user's rules",
+  "profile": "mixed-port: 7890\nipv6: true\nlog-level: warning\nmode: rule\nunified-delay: true\ntcp-concurrent: true\nallow-lan: false\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-detect-interface: true\n  dns-hijack: [\"any:53\", \"tcp://any:53\"]\n  strict-route: true\ndns:\n  enable: true\n  ipv6: true\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter: [\"*.lan\", \"+.local\"]\n  default-nameserver: [system, 1.1.1.1]\n  nameserver: [\"https://1.1.1.1/dns-query\", system]\n  proxy-server-nameserver: [\"https://1.1.1.1/dns-query\"]\n  nameserver-policy:\n    \"+.apple.com\": system\n    \"+.example.com\": [\"system://\", \"https://8.8.8.8/dns-query\"]\n    \"+.ru\": [\"https://77.88.8.8/dns-query\"]\nsniffer: {enable: true, sniff: {TLS: {ports: [443]}}}\ncommon: &common {type: vless, port: 443, udp: true, tls: true}\nproxies:\n  - <<: *common\n    name: \"FR, Paris #1\"\n    server: de.example.com\n    uuid: 00000000-0000-4000-8000-000000000001\n    network: tcp\n    flow: xtls-rprx-vision\n    servername: example.com\n    client-fingerprint: chrome\n    reality-opts: {public-key: \"7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk\", short-id: 0123}\n  - {<<: *common, name: NL, server: nl.example.com, uuid: 00000000-0000-4000-8000-000000000002}\nproxy-groups:\n  - {name: Auto, type: url-test, hidden: true, proxies: [\"FR, Paris #1\", NL], url: \"https://www.gstatic.com/generate_204\", interval: 300}\n  - {name: Proxy, type: select, proxies: [Auto, \"FR, Paris #1\", NL, DIRECT]}\nrules:\n  - DOMAIN-SUFFIX,ru,DIRECT\n  - DOMAIN-SUFFIX,example.com,Proxy\n  - MATCH,Proxy\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: true\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "rules": "prepend: [\"DOMAIN,first.example,DIRECT\", \"1,DOMAIN,second.example,DIRECT\", \"5,x\"]\nappend: [\"1,DOMAIN,before-last.example,DIRECT\", \"DOMAIN,last.example,DIRECT\", \"99,DOMAIN,far.example,DIRECT\"]\ndelete: [\"DOMAIN-SUFFIX,ru,DIRECT\", \"5,x\"]\n",
+  "expected": {
+   "mixed-port": 7890,
+   "log-level": "info",
+   "unified-delay": true,
+   "tcp-concurrent": true,
+   "allow-lan": false,
+   "tun": {
+    "enable": true,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53",
+     "tcp://any:53"
+    ],
+    "strict-route": true,
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ],
+    "dns-mode": "native"
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*.lan",
+     "+.local"
+    ],
+    "default-nameserver": [
+     "77.88.8.8",
+     "77.88.8.1",
+     "1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "77.88.8.8",
+     "77.88.8.1"
+    ],
+    "proxy-server-nameserver": [
+     "https://1.1.1.1/dns-query"
+    ],
+    "nameserver-policy": {
+     "+.apple.com": [
+      "77.88.8.8",
+      "77.88.8.1"
+     ],
+     "+.example.com": [
+      "77.88.8.8",
+      "77.88.8.1",
+      "https://8.8.8.8/dns-query"
+     ],
+     "+.ru": [
+      "https://77.88.8.8/dns-query"
+     ]
+    },
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "sniffer": {
+    "enable": true,
+    "sniff": {
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    }
+   },
+   "common": {
+    "type": "vless",
+    "port": 443,
+    "udp": true,
+    "tls": true
+   },
+   "proxies": [
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "FR, Paris #1",
+     "server": "de.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000001",
+     "network": "tcp",
+     "flow": "xtls-rprx-vision",
+     "servername": "example.com",
+     "client-fingerprint": "chrome",
+     "reality-opts": {
+      "public-key": "7_D1pWYGmq3t0uVYr8hPzkzjZfTQ4T1w3gq7j8s4mUk",
+      "short-id": "0123"
+     }
+    },
+    {
+     "type": "vless",
+     "port": 443,
+     "udp": true,
+     "tls": true,
+     "name": "NL",
+     "server": "nl.example.com",
+     "uuid": "00000000-0000-4000-8000-000000000002"
+    }
+   ],
+   "proxy-groups": [
+    {
+     "name": "Auto",
+     "type": "url-test",
+     "hidden": true,
+     "proxies": [
+      "FR, Paris #1",
+      "NL"
+     ],
+     "url": "https://www.gstatic.com/generate_204",
+     "interval": 300
+    },
+    {
+     "name": "Proxy",
+     "type": "select",
+     "proxies": [
+      "Auto",
+      "FR, Paris #1",
+      "NL",
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "DOMAIN,api-ipv4.ip.sb,Proxy",
+    "DOMAIN,api-ipv6.ip.sb,Proxy",
+    "DOMAIN,far.example,DIRECT",
+    "DOMAIN,first.example,DIRECT",
+    "DOMAIN,second.example,DIRECT",
+    "DOMAIN-SUFFIX,example.com,Proxy",
+    "DOMAIN,before-last.example,DIRECT",
+    "MATCH,Proxy",
+    "DOMAIN,last.example,DIRECT"
+   ],
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "warning"
+ },
+ {
+  "name": "open to the LAN, with a panel and a password",
+  "profile": "proxies: []\nipv6: false\ndns: {enable: true, enhanced-mode: fake-ip}\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: true\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\n",
+  "core": "external-controller: 127.0.0.1:9090\nexternal-ui: ui\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: s\nmode: global\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: debug\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 10.0.0.0/8\nlan-disallowed-ips: []\nauthentication:\n  - user:pass\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: false\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: false\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\nipv6: true\nallow-lan: true\n",
+  "expected": {
+   "ipv6": false,
+   "dns": {
+    "enable": true,
+    "enhanced-mode": "fake-ip"
+   },
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT"
+   ],
+   "external-controller": "127.0.0.1:9090",
+   "external-ui": "ui",
+   "external-ui-url": "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip",
+   "external-controller-cors": {
+    "allow-origins": [
+     "https://metacubex.github.io",
+     "https://board.zash.run.place"
+    ],
+    "allow-private-network": false
+   },
+   "secret": "s",
+   "mode": "global",
+   "mixed-port": 7897,
+   "log-level": "debug",
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "lan-allowed-ips": [
+    "10.0.0.0/8",
+    "127.0.0.1/8"
+   ],
+   "authentication": [
+    "user:pass"
+   ],
+   "skip-auth-prefixes": [
+    "127.0.0.1/32"
+   ],
+   "tun": {
+    "enable": false,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-redirect": false,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53"
+    ],
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ],
+    "mtu": 1500
+   },
+   "sniffer": {
+    "enable": true,
+    "parse-pure-ip": true,
+    "force-dns-mapping": true,
+    "override-destination": false,
+    "sniff": {
+     "HTTP": {
+      "ports": [
+       80,
+       443
+      ],
+      "override-destination": false
+     },
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    },
+    "skip-domain": [
+     "+.push.apple.com"
+    ],
+    "skip-dst-address": [
+     "91.105.192.0/23",
+     "91.108.4.0/22",
+     "91.108.8.0/21",
+     "91.108.16.0/21",
+     "91.108.56.0/22",
+     "95.161.64.0/20",
+     "149.154.160.0/20",
+     "185.76.151.0/24",
+     "2001:67c:4e8::/48",
+     "2001:b28:f23c::/47",
+     "2001:b28:f23f::/48",
+     "2a0a:f280:203::/48"
+    ]
+   },
+   "profile": {
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   },
+   "allow-lan": true
+  },
+  "logLevel": "debug"
+ },
+ {
+  "name": "no profile",
+  "profile": "proxies: []\nproxy-groups: []\nrules: []\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: silent\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: true\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT"
+   ],
+   "mixed-port": 7897,
+   "log-level": "info",
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "tun": {
+    "enable": true,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-redirect": false,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53"
+    ],
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ],
+    "mtu": 1500,
+    "dns-mode": "native"
+   },
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "respect-rules": false,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*",
+     "+.lan",
+     "+.local",
+     "time.*.com",
+     "ntp.*.com",
+     "+.market.xiaomi.com"
+    ],
+    "use-hosts": false,
+    "use-system-hosts": false,
+    "default-nameserver": [
+     "tls://1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "https://8.8.8.8/dns-query"
+    ],
+    "proxy-server-nameserver": [],
+    "direct-nameserver": [],
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "sniffer": {
+    "enable": true,
+    "parse-pure-ip": true,
+    "force-dns-mapping": true,
+    "override-destination": false,
+    "sniff": {
+     "HTTP": {
+      "ports": [
+       80,
+       443
+      ],
+      "override-destination": false
+     },
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    },
+    "skip-domain": [
+     "+.push.apple.com"
+    ],
+    "skip-dst-address": [
+     "91.105.192.0/23",
+     "91.108.4.0/22",
+     "91.108.8.0/21",
+     "91.108.16.0/21",
+     "91.108.56.0/22",
+     "95.161.64.0/20",
+     "149.154.160.0/20",
+     "185.76.151.0/24",
+     "2001:67c:4e8::/48",
+     "2001:b28:f23c::/47",
+     "2001:b28:f23f::/48",
+     "2a0a:f280:203::/48"
+    ]
+   },
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "silent"
+ },
+ {
+  "name": "empty sections and a group name with a comma",
+  "profile": "dns:\ntun:\nsniffer:\nproxy-providers: {}\nrule-providers: {r: {type: http, behavior: domain, url: 'https://example.com/r.mrs', format: mrs, interval: 86400}}\nproxy-groups: [{name: GLOBAL, type: select, proxies: [DIRECT]}, {name: 'A, B', type: select, proxies: [DIRECT]}]\nrules: ['RULE-SET,r,DIRECT']\n",
+  "app": "core: mihomo\nsilentStart: false\nappTheme: system\npalette: eclipse\nbackground: gradient\nnavIcons: true\nuseWindowFrame: false\nproxyInTray: true\nuseCustomTrayMenu: false\nmaxLogDays: 7\nproxyCols: auto\nconnectionDirection: asc\nconnectionOrderBy: time\nconnectionInterval: 500\nproxyDisplayOrder: default\nautoCheckUpdate: false\nautoCloseConnection: true\ncontrolDns: false\ncontrolSniff: false\nhosts: []\nsysProxy:\n  enable: true\n  mode: manual\nproxyMode: false\ndisableLoopbackDetector: false\ndisableEmbedCA: false\ndisableSystemCA: false\ndisableNftables: false\nsafePaths: []\ndisableGPU: false\nproxyDisplayLayout: double\ngroupDisplayLayout: double\nautoLightweight: true\nautoLightweightDelay: 300\nautoLightweightMode: tray\nmainSwitchMode: tun\nuseHotReloadProfile: true\n",
+  "core": "external-controller: \"\"\nexternal-ui: \"\"\nexternal-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip\nexternal-controller-cors:\n  allow-origins:\n    - https://metacubex.github.io\n    - https://board.zash.run.place\n  allow-private-network: false\nsecret: \"\"\nmode: rule\nmixed-port: 7897\nsocks-port: 0\nport: 0\nredir-port: 0\ntproxy-port: 0\nlog-level: info\nfind-process-mode: always\ninterface-name: \"\"\nbind-address: \"*\"\nkeep-alive-idle: 0\nkeep-alive-interval: 0\ndisable-keep-alive: false\nglobal-client-fingerprint: \"\"\nlan-allowed-ips:\n  - 0.0.0.0/0\n  - ::/0\nlan-disallowed-ips: []\nauthentication: []\nskip-auth-prefixes:\n  - 127.0.0.1/32\ntun:\n  enable: true\n  stack: mixed\n  auto-route: true\n  auto-redirect: false\n  auto-detect-interface: true\n  dns-hijack:\n    - any:53\n  route-exclude-address:\n    - 0.0.0.0/8\n    - 10.0.0.0/8\n    - 100.64.0.0/10\n    - 127.0.0.0/8\n    - 169.254.0.0/16\n    - 172.16.0.0/12\n    - 192.0.0.0/24\n    - 192.0.2.0/24\n    - 192.88.99.0/24\n    - 192.168.0.0/16\n    - 198.51.100.0/24\n    - 203.0.113.0/24\n    - 224.0.0.0/3\n    - ::/127\n    - fc00::/7\n    - fe80::/10\n    - ff00::/8\n  mtu: 1500\ndns:\n  enable: true\n  ipv6: true\n  respect-rules: false\n  enhanced-mode: fake-ip\n  fake-ip-range: 198.18.0.1/16\n  fake-ip-filter:\n    - \"*\"\n    - +.lan\n    - +.local\n    - time.*.com\n    - ntp.*.com\n    - +.market.xiaomi.com\n  use-hosts: false\n  use-system-hosts: false\n  default-nameserver:\n    - tls://1.1.1.1\n  nameserver:\n    - https://1.1.1.1/dns-query\n    - https://8.8.8.8/dns-query\n  proxy-server-nameserver: []\n  direct-nameserver: []\nsniffer:\n  enable: true\n  parse-pure-ip: true\n  force-dns-mapping: true\n  override-destination: false\n  sniff:\n    HTTP:\n      ports:\n        - 80\n        - 443\n      override-destination: false\n    TLS:\n      ports:\n        - 443\n  skip-domain:\n    - +.push.apple.com\n  skip-dst-address:\n    - 91.105.192.0/23\n    - 91.108.4.0/22\n    - 91.108.8.0/21\n    - 91.108.16.0/21\n    - 91.108.56.0/22\n    - 95.161.64.0/20\n    - 149.154.160.0/20\n    - 185.76.151.0/24\n    - 2001:67c:4e8::/48\n    - 2001:b28:f23c::/47\n    - 2001:b28:f23f::/48\n    - 2a0a:f280:203::/48\nprofile:\n  store-selected: true\n  store-fake-ip: true\ngeo-auto-update: false\ngeo-update-interval: 24\ngeodata-mode: false\ngeox-url:\n  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat\n  geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat\n  mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb\n  asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb\n",
+  "expected": {
+   "dns": {
+    "enable": true,
+    "ipv6": true,
+    "respect-rules": false,
+    "enhanced-mode": "fake-ip",
+    "fake-ip-range": "198.18.0.1/16",
+    "fake-ip-filter": [
+     "*",
+     "+.lan",
+     "+.local",
+     "time.*.com",
+     "ntp.*.com",
+     "+.market.xiaomi.com"
+    ],
+    "use-hosts": false,
+    "use-system-hosts": false,
+    "default-nameserver": [
+     "tls://1.1.1.1"
+    ],
+    "nameserver": [
+     "https://1.1.1.1/dns-query",
+     "https://8.8.8.8/dns-query"
+    ],
+    "proxy-server-nameserver": [],
+    "direct-nameserver": [],
+    "fake-ip-range6": "fdfe:dcba:9876::1/64"
+   },
+   "tun": {
+    "enable": true,
+    "stack": "mixed",
+    "auto-route": true,
+    "auto-redirect": false,
+    "auto-detect-interface": true,
+    "dns-hijack": [
+     "any:53"
+    ],
+    "route-exclude-address": [
+     "0.0.0.0/8",
+     "10.0.0.0/8",
+     "100.64.0.0/10",
+     "127.0.0.0/8",
+     "169.254.0.0/16",
+     "172.16.0.0/12",
+     "192.0.0.0/24",
+     "192.0.2.0/24",
+     "192.88.99.0/24",
+     "192.168.0.0/16",
+     "198.51.100.0/24",
+     "203.0.113.0/24",
+     "224.0.0.0/3",
+     "::/127",
+     "fc00::/7",
+     "fe80::/10",
+     "ff00::/8"
+    ],
+    "mtu": 1500,
+    "dns-mode": "native"
+   },
+   "sniffer": {
+    "enable": true,
+    "parse-pure-ip": true,
+    "force-dns-mapping": true,
+    "override-destination": false,
+    "sniff": {
+     "HTTP": {
+      "ports": [
+       80,
+       443
+      ],
+      "override-destination": false
+     },
+     "TLS": {
+      "ports": [
+       443
+      ]
+     }
+    },
+    "skip-domain": [
+     "+.push.apple.com"
+    ],
+    "skip-dst-address": [
+     "91.105.192.0/23",
+     "91.108.4.0/22",
+     "91.108.8.0/21",
+     "91.108.16.0/21",
+     "91.108.56.0/22",
+     "95.161.64.0/20",
+     "149.154.160.0/20",
+     "185.76.151.0/24",
+     "2001:67c:4e8::/48",
+     "2001:b28:f23c::/47",
+     "2001:b28:f23f::/48",
+     "2a0a:f280:203::/48"
+    ]
+   },
+   "rule-providers": {
+    "r": {
+     "type": "http",
+     "behavior": "domain",
+     "url": "https://example.com/r.mrs",
+     "format": "mrs",
+     "interval": 86400
+    }
+   },
+   "proxy-groups": [
+    {
+     "name": "GLOBAL",
+     "type": "select",
+     "proxies": [
+      "DIRECT"
+     ]
+    },
+    {
+     "name": "A, B",
+     "type": "select",
+     "proxies": [
+      "DIRECT"
+     ]
+    }
+   ],
+   "rules": [
+    "DOMAIN,ipwho.is,DIRECT",
+    "DOMAIN,api4.ipify.org,DIRECT",
+    "DOMAIN,api6.ipify.org,DIRECT",
+    "DOMAIN,ipinfo.io,DIRECT",
+    "RULE-SET,r,DIRECT"
+   ],
+   "mixed-port": 7897,
+   "log-level": "info",
+   "find-process-mode": "always",
+   "bind-address": "*",
+   "profile": {
+    "store-selected": true,
+    "store-fake-ip": true
+   },
+   "geo-update-interval": 24,
+   "geox-url": {
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip-lite.dat",
+    "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+    "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+    "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb"
+   }
+  },
+  "logLevel": "info"
+ }
+]
