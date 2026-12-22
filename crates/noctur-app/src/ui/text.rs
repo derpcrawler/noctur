@@ -175,12 +175,15 @@ impl<'a> Label<'a> {
                 None => piece.text.as_ref(),
             };
             left -= left.min(shown.graphemes(true).count());
+            let mut rest = shown;
             for (script, part) in runs(shown) {
+                rest = &rest[part.len()..];
                 let mut span = Span::new(part).font(script.font(self.face, piece.weight));
                 span.color = piece.color;
                 spans.push(span);
-                // Emoji stand closer to the next letter than elsewhere on the system.
-                if script == Script::Emoji && !shown.ends_with(part) {
+                // A letter right after an emoji stands closer to it than elsewhere on the system. A space in
+                // the text is gap enough.
+                if script == Script::Emoji && rest.chars().next().is_some_and(|next| !next.is_whitespace()) {
                     spans.push(Span::new("\u{2009}\u{2009}").font(ONEST));
                 }
             }
@@ -458,6 +461,19 @@ mod tests {
         assert_eq!(parts, expected);
         assert_eq!(runs("⚡"), [(Script::Emoji, "⚡")]);
         assert_eq!(runs(""), []);
+    }
+
+    // Guards against a name with a space after its emoji drawn as if it had two, and a letter that touches
+    // the emoji before it.
+    #[test]
+    fn an_emoji_gets_a_gap_only_without_a_space() {
+        let mut fonts = iced::advanced::graphics::text::font_system().write().unwrap();
+        FONTS.iter().for_each(|file| fonts.load_font(Cow::Borrowed(file)));
+        drop(fonts);
+        let width = |text: &'static str| label(text).size(100.0, 150.0).fitted(9000.0).min_width();
+        let added = |after: &'static str, whole: &'static str| width(whole) - width("🌿") - width(after);
+        assert!(added(" Oracle", "🌿 Oracle").abs() < 1.0, "{}", added(" Oracle", "🌿 Oracle"));
+        assert!(added("Oracle", "🌿Oracle") > 15.0, "{}", added("Oracle", "🌿Oracle"));
     }
 
     // Guards against a long name that runs over the delay beside it, and one cut in the middle of a flag.
