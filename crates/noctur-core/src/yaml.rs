@@ -15,9 +15,11 @@ use saphyr_parser::{Event, Parser, ScalarStyle, Tag};
 
 /// Nesting allowed in a document. Real profiles stay below 10.
 pub const MAX_DEPTH: usize = 128;
-/// What aliases may add to a document, so that a few lines of nested aliases cannot fill memory: a unit
-/// for each value and each byte of text it copies, about 64 MB.
+/// The bytes of memory that aliases may add to a document, so that a few lines of nested aliases cannot
+/// fill it.
 const MAX_ALIAS_WEIGHT: usize = 64 * 1024 * 1024;
+/// The memory of a value besides its text: the value itself and the smallest block a text is kept in.
+const VALUE_WEIGHT: usize = size_of::<Node>() + 16;
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq)]
 #[error("{0}")]
@@ -442,7 +444,7 @@ pub fn parse_map(text: &str) -> Result<Map, YamlError> {
 
 struct Reader<'a> {
     parser: Parser<'a, saphyr_parser::StrInput<'a>>,
-    /// Anchored nodes with the weight of each: a unit for each value and each byte of text in it.
+    /// Anchored nodes with the weight of each: `VALUE_WEIGHT` for each value and its bytes of text.
     anchors: HashMap<usize, (Node, usize)>,
     alias_weight: usize,
 }
@@ -463,7 +465,7 @@ impl<'a> Reader<'a> {
         }
         let (anchor, node, size) = match event {
             Event::Scalar(text, style, anchor, tag) => {
-                let weight = 1 + text.len();
+                let weight = VALUE_WEIGHT + text.len();
                 (anchor, Node::Scalar(scalar(text, style, tag)), weight)
             }
             Event::Alias(id) => {
@@ -478,7 +480,7 @@ impl<'a> Reader<'a> {
             }
             Event::SequenceStart(anchor, _) => {
                 let mut items = Vec::new();
-                let mut size = 1;
+                let mut size = VALUE_WEIGHT;
                 loop {
                     match self.next()? {
                         Event::SequenceEnd => break,
@@ -507,7 +509,7 @@ impl<'a> Reader<'a> {
         let mut map = Map::new();
         let mut seen = HashSet::new();
         let mut merged = Vec::new();
-        let mut size = 1;
+        let mut size = VALUE_WEIGHT;
         loop {
             let (key, k) = match self.next()? {
                 Event::MappingEnd => break,
@@ -794,7 +796,8 @@ mod tests {
     #[test]
     fn hostile_documents_are_refused() {
         let mut bomb = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
-        for i in 1..9 {
+        // Ten million values of one letter: few bytes of text, but half a gigabyte of memory.
+        for i in 1..7 {
             let refs = vec![format!("*a{}", i - 1); 10].join(", ");
             bomb += &format!("a{i}: &a{i} [{refs}]\n");
         }
