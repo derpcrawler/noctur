@@ -1,3 +1,17 @@
+## 1.6.0-beta.2
+
+### New
+
+- Linux: .deb, .rpm and Arch packages for x64, drawn through Vulkan on Wayland and X11. They are under a third of 1.5's size.
+- Linux: the core runs as your user with only the two rights TUN needs, and connecting asks for no password.
+
+### Fixed
+
+- Authorizing the core takes effect right away, without restarting Noctur.
+- Cancelling the password prompt keeps the core's status as it was.
+- One space after an emoji in a group's name looks like one space.
+- A malicious subscription can't fill your memory with repeated references.
+
 ## 1.6.0-beta.1
 
 ### New
