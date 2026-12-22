@@ -63,3 +63,15 @@ async fn tun_rights_go_to_the_core_in_use() {
     let script = scripts.lock().unwrap().join("");
     assert!(script.contains(&core) && script.ends_with("with administrator privileges"), "{script}");
 }
+
+// Guards against a core that goes on without the rights it was just given, so that TUN fails until the app
+// starts again.
+#[tokio::test]
+async fn a_running_core_starts_again_with_its_new_rights() {
+    let (fake, mac) = (Fake::new(), Mac::new(&[]));
+    let noctur = open(&fake, &mac).await;
+    mac.answer_scripts(|_| Ok(String::new()));
+    noctur.start_core().await.unwrap().await.unwrap().unwrap();
+    noctur.grant_tun_rights().await.unwrap();
+    assert_eq!((fake.started().len(), fake.alive()), (2, 1));
+}

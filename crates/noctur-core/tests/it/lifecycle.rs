@@ -9,7 +9,11 @@ use serde_json::json;
 
 use super::fake::{Fake, eventually, is, listens, next_event, seen};
 
-const DENIED: &str = "level=error msg=\"Start TUN listening error: configure tun interface: Connect: operation not permitted\"";
+const DENIED: &str = if cfg!(target_os = "linux") {
+    "level=error msg=\"Start TUN listening error: configure tun interface: operation not permitted\""
+} else {
+    "level=error msg=\"Start TUN listening error: configure tun interface: Connect: operation not permitted\""
+};
 const BUSY: &str =
     "level=error msg=\"Start TUN listening error: configure tun interface: device or resource busy\"";
 const WITH_TUN: &str = "tun:\n  enable: true\n";
@@ -347,7 +351,6 @@ async fn a_restart_does_not_start_a_core_behind_a_shutdown() {
 
 // Guards against a second core next to one that a killed Noctur left behind, and against writing the
 // settings while 1.5 uses them.
-#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn cores_of_other_runs_are_noticed() {
     let fake = Fake::new();

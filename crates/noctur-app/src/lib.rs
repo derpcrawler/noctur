@@ -11,6 +11,8 @@ mod editor;
 mod format;
 mod frame_log;
 mod lang;
+#[cfg(target_os = "linux")]
+mod linux;
 mod logs;
 #[cfg(target_os = "macos")]
 mod mac;

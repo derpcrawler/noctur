@@ -25,8 +25,13 @@ const READERS: [&str; 5] = ["ioreg", "sysctl", "sw_vers", "reg", "reg.exe"];
 
 pub fn options() -> Options {
     let home = std::env::home_dir().unwrap_or_default();
-    let base =
-        if cfg!(windows) { home.join("AppData/Roaming") } else { home.join("Library/Application Support") };
+    let base = home.join(if cfg!(windows) {
+        "AppData/Roaming"
+    } else if cfg!(target_os = "linux") {
+        ".config"
+    } else {
+        "Library/Application Support"
+    });
     let data = std::env::var_os("NOCTUR_DATA").map_or_else(|| base.join(NAME), PathBuf::from);
     // The core and the geo files of 1.5's source folder, beside this one. A build from a git worktree elsewhere
     // gets the folder from scripts/dev-app.sh.

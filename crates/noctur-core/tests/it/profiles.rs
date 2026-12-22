@@ -65,7 +65,8 @@ async fn a_subscription_is_asked_for_by_names_until_one_works() {
     assert_eq!(server.agents(), ["noctur/1.6.0", "mihomo noctur/1.6.0"]);
     let asked = server.requests()[0].clone();
     assert_eq!(asked.header("x-hwid").unwrap().len(), 16);
-    assert_eq!(asked.header("x-device-os"), Some("macOS"));
+    let system = if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
+    assert_eq!(asked.header("x-device-os"), Some(system));
 
     let list = noctur.profiles();
     let item = list.current_item().unwrap();

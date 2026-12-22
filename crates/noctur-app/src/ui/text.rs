@@ -22,10 +22,19 @@ use super::Element;
 type Renderer = iced::Renderer;
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
 
-const EMOJI: &str = if cfg!(windows) { "Segoe UI Emoji" } else { "Apple Color Emoji" };
-const CHINESE: &str = if cfg!(windows) { "Microsoft YaHei UI" } else { "PingFang SC" };
-/// Windows draws flags as two letters: they come from 1.5's Twemoji font there, built into the program.
-const FLAGS: &str = if cfg!(windows) { "Twemoji Mozilla" } else { EMOJI };
+/// 1.5's emoji font, built into the program where the system may have none, or none with flags: Windows draws
+/// a flag as two letters.
+#[cfg(not(target_os = "macos"))]
+const TWEMOJI: &str = "Twemoji Mozilla";
+#[cfg(target_os = "macos")]
+const FAMILIES: [&str; 3] = ["Apple Color Emoji", "Apple Color Emoji", "PingFang SC"];
+#[cfg(windows)]
+const FAMILIES: [&str; 3] = ["Segoe UI Emoji", TWEMOJI, "Microsoft YaHei UI"];
+#[cfg(target_os = "linux")]
+const FAMILIES: [&str; 3] = [TWEMOJI, TWEMOJI, "Noto Sans CJK SC"];
+const EMOJI: &str = FAMILIES[0];
+const FLAGS: &str = FAMILIES[1];
+const CHINESE: &str = FAMILIES[2];
 
 /// The font files built into the program.
 pub const FONTS: &[&[u8]] = &[
@@ -37,7 +46,7 @@ pub const FONTS: &[&[u8]] = &[
     include_bytes!("../../assets/fonts/onest-fixed-500.ttf"),
     include_bytes!("../../assets/fonts/jetbrains-mono-400.ttf"),
     include_bytes!("../../assets/fonts/jetbrains-mono-500.ttf"),
-    #[cfg(windows)]
+    #[cfg(not(target_os = "macos"))]
     include_bytes!("../../assets/fonts/twemoji.ttf"),
 ];
 

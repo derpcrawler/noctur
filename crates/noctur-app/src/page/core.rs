@@ -20,8 +20,8 @@ const FINGERPRINTS: [&str; 10] =
 
 /// Downloading newer cores, on macOS and Windows.
 pub const MANAGES_CORES: bool = cfg!(any(target_os = "macos", windows));
-/// Giving the core its rights for TUN, on macOS only: on Windows the app and its core run as administrator.
-const TUN_RIGHTS: bool = cfg!(target_os = "macos");
+/// Giving the core its rights for TUN: on Windows the app and its core run as administrator.
+const TUN_RIGHTS: bool = !cfg!(windows);
 
 pub fn page(m: &Model) -> View<'_> {
     let look = m.look;

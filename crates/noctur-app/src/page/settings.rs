@@ -281,7 +281,12 @@ fn sections(m: &Model) -> Vec<Section<'_>> {
         Section { title: t.section_general, rows: general(m), after: None },
         Section { title: t.section_appearance, rows: appearance(m), after: None },
         Section { title: t.section_advanced, rows: advanced(m), after: None },
-        Section { title: t.section_shortcuts, rows: shortcuts(m), after: None },
+        Section {
+            title: t.section_shortcuts,
+            rows: shortcuts(m),
+            after: crate::system::under_wayland()
+                .then(|| label(t.shortcuts_wayland).size(12.0, 18.0).color(m.look.fg3).wrapped().into()),
+        },
         Section { title: t.section_about, rows: about(m), after: None },
     ]
 }

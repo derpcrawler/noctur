@@ -1074,7 +1074,7 @@ impl Model {
             leaving: None,
             editor: None,
             rule_editor: None,
-            windows_frame: cfg!(windows),
+            windows_frame: !cfg!(target_os = "macos"),
             maximized: false,
             addresses_allowed: None,
             direct: AddressTile::default(),

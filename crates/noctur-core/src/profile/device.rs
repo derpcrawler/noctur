@@ -1,11 +1,14 @@
 //! What a subscription's server learns about this computer. Panels count devices by the id, so it has to
 //! be the one 1.5 sends, or the computer would take a second place.
 
+#[cfg(not(target_os = "linux"))]
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use crate::run::{Command, Runner};
+#[cfg(not(target_os = "linux"))]
+use crate::run::Command;
+use crate::run::Runner;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Device {
@@ -28,12 +31,22 @@ impl Device {
     }
 
     pub async fn read(runner: &dyn Runner) -> Self {
+        #[cfg(target_os = "linux")]
+        let facts = {
+            let _ = runner;
+            linux(|file| std::fs::read_to_string(file).unwrap_or_default())
+        };
+        #[cfg(not(target_os = "linux"))]
         let facts = if cfg!(windows) { windows(runner).await } else { mac(runner).await };
         let source = if facts.id.is_empty() { computer_name() } else { facts.id };
         let hash = Sha256::digest(source.as_bytes());
         Device {
             id: hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect(),
-            system: if cfg!(windows) { "Windows" } else { "macOS" },
+            system: match () {
+                () if cfg!(windows) => "Windows",
+                () if cfg!(target_os = "linux") => "Linux",
+                () => "macOS",
+            },
             system_version: header_text(&facts.version),
             model: header_text(&facts.model),
         }
@@ -46,11 +59,34 @@ struct Facts {
     model: String,
 }
 
+/// The machine's id and the distribution's names, from the files 1.5 reads.
+#[cfg(target_os = "linux")]
+fn linux(read: impl Fn(&str) -> String) -> Facts {
+    let ids = ["/etc/machine-id", "/var/lib/dbus/machine-id"].map(&read);
+    let id = ids.into_iter().map(|id| id.trim().to_owned()).find(|id| !id.is_empty());
+    let release = read("/etc/os-release");
+    let named = |name: &str| {
+        let value = release.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix('='))?;
+        Some(value.trim().trim_matches('"').to_owned()).filter(|value| !value.is_empty())
+    };
+    let (name, number) = (named("NAME"), named("VERSION_ID"));
+    Facts {
+        id: id.unwrap_or_default(),
+        version: match (&name, number) {
+            (Some(name), Some(number)) => format!("{name} {number}"),
+            _ => name.clone().unwrap_or_else(|| read("/proc/sys/kernel/osrelease").trim().to_owned()),
+        },
+        model: named("PRETTY_NAME").or(name).unwrap_or_else(|| "Linux".into()),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
 async fn ask(runner: &dyn Runner, program: &str, args: &[&str]) -> String {
     let command = Command::new(program, args).limit(Some(Duration::from_secs(3)));
     runner.read(command).await.map(|text| text.trim().to_owned()).unwrap_or_default()
 }
 
+#[cfg(not(target_os = "linux"))]
 async fn mac(runner: &dyn Runner) -> Facts {
     let registry = ask(runner, "/usr/sbin/ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]).await;
     let id = registry.lines().find_map(|line| {
@@ -71,6 +107,7 @@ async fn mac(runner: &dyn Runner) -> Facts {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 async fn windows(runner: &dyn Runner) -> Facts {
     let machine =
         ask(runner, "reg", &["query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"]).await;
@@ -93,6 +130,7 @@ async fn windows(runner: &dyn Runner) -> Facts {
 }
 
 /// The text of `    Name    REG_SZ    value` in what `reg query` prints.
+#[cfg(not(target_os = "linux"))]
 fn registry_value(output: &str, name: &str) -> Option<String> {
     output.lines().find_map(|line| {
         let value = line.trim().strip_prefix(name)?.trim_start().strip_prefix("REG_SZ")?.trim();
@@ -143,7 +181,26 @@ mod tests {
         assert_eq!(device.system_version, "27.2");
     }
 
+    // Guards against the panel counting a Linux computer as a new device after the update from 1.5, which
+    // hashes the id without its line break.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_machine_id_is_read_as_1_5_reads_it() {
+        let facts = linux(|file| match file {
+            "/etc/machine-id" => "0123456789abcdef0123456789abcdef\n".into(),
+            "/etc/os-release" => {
+                "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\n"
+                    .into()
+            }
+            _ => String::new(),
+        });
+        assert_eq!(facts.id, "0123456789abcdef0123456789abcdef");
+        assert_eq!(facts.version, "Debian GNU/Linux 13");
+        assert_eq!(facts.model, "Debian GNU/Linux 13 (trixie)");
+    }
+
     // Guards against Windows 11 reported as Windows 10, and values with spaces cut short.
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn registry_values_are_read() {
         let text = "\r\nHKEY_LOCAL_MACHINE\\X\r\n    ProductName    REG_SZ    Windows 10 Pro\r\n    CurrentBuildNumber    REG_SZ    1\r\n    CurrentBuild    REG_SZ    26100\r\n";

@@ -144,7 +144,7 @@ pub fn app() -> Map {
 
 pub fn core() -> Map {
     let mut map = built_in(CORE);
-    if cfg!(windows)
+    if cfg!(any(windows, target_os = "linux"))
         && let Some(tun) = map.map_mut("tun")
     {
         tun.set("device", "mihomo");

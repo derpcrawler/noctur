@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Noctur
+GenericName=Proxy Client
+Comment=A client for the mihomo core
+Comment[ru]=Клиент для ядра mihomo
+Comment[zh_CN]=mihomo 内核的客户端
+Exec=/opt/Noctur/noctur %U
+Icon=noctur
+Terminal=false
+Categories=Network;
+StartupWMClass=noctur
+MimeType=x-scheme-handler/clash;x-scheme-handler/mihomo;x-scheme-handler/noctur;

@@ -4,29 +4,20 @@
 //! way round. Switching on waits for a network; switching off never does, since the app may be quitting.
 //! Only settings that point at Noctur are switched off: a company's proxy or another app's stays.
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod pac;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "linux")]
+use linux as system;
 #[cfg(target_os = "macos")]
 use macos as system;
 #[cfg(windows)]
 use windows as system;
-
-#[cfg(not(any(target_os = "macos", windows)))]
-mod system {
-    use super::{Error, Noctur, Ours, Target};
-
-    pub(super) async fn set(_: &Noctur, _: &Target) -> Result<(), Error> {
-        Err(Error::File("no system proxy on this system".into()))
-    }
-
-    pub(super) async fn clear(_: &Noctur, _: &Ours) -> Result<(), Error> {
-        Ok(())
-    }
-}
 
 use std::path::PathBuf;
 use std::sync::Arc;

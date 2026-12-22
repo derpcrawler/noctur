@@ -55,7 +55,7 @@ pub fn open_link(link: &str) {
     }
 }
 
-/// Shows a folder in the Finder or the Explorer.
+/// Shows a folder in the system's file manager.
 pub fn open_folder(folder: &Path) {
     let _ = std::fs::create_dir_all(folder);
     open(&folder.to_string_lossy());
@@ -66,20 +66,25 @@ pub fn open_file(file: &Path) {
     open(&file.to_string_lossy());
 }
 
-/// Asks for a profile file; the answer comes as `Told::FileChosen`. The title is Windows's; macOS's panel
-/// has none.
+/// Asks for a profile file; the answer comes as `Told::FileChosen`. macOS's panel shows no
+/// title.
 pub fn choose_file(title: &str) {
     #[cfg(windows)]
     crate::windows::choose_file(title.to_owned());
-    #[cfg(not(windows))]
-    let _ = title;
+    #[cfg(target_os = "linux")]
+    crate::linux::choose_file(title.to_owned());
     #[cfg(target_os = "macos")]
-    crate::mac::choose_file();
+    {
+        let _ = title;
+        crate::mac::choose_file();
+    }
 }
 
 fn open(what: &str) {
     let started = if cfg!(windows) {
         std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", what]).spawn()
+    } else if cfg!(target_os = "linux") {
+        std::process::Command::new("xdg-open").arg(what).spawn()
     } else {
         std::process::Command::new("/usr/bin/open").arg(what).spawn()
     };
@@ -95,17 +100,24 @@ pub fn language() -> Option<String> {
     return crate::mac::language();
     #[cfg(windows)]
     return crate::windows::language();
-    #[cfg(not(any(target_os = "macos", windows)))]
-    None
+    #[cfg(target_os = "linux")]
+    crate::linux::language()
+}
+
+/// Whether the desktop is a Wayland one, where a program cannot have system-wide shortcuts.
+pub fn under_wayland() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty())
 }
 
 /// Whether the system's apps are dark, as the app starts. On Windows the registry says it: iced's report of
 /// the theme comes through winit, which asks uxtheme, whose answer lags one change behind (`windows.rs`).
-/// Elsewhere iced's report is used, and until it comes the app is dark.
+/// Elsewhere iced's report is used, and on macOS the app is dark until it comes.
 pub fn apps_dark() -> bool {
     #[cfg(windows)]
     return crate::windows::apps_dark();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return crate::linux::apps_dark();
+    #[cfg(target_os = "macos")]
     true
 }
 
@@ -114,8 +126,8 @@ pub fn reduces_motion() -> bool {
     return crate::mac::reduces_motion();
     #[cfg(windows)]
     return crate::windows::reduces_motion();
-    #[cfg(not(any(target_os = "macos", windows)))]
-    false
+    #[cfg(target_os = "linux")]
+    crate::linux::reduces_motion()
 }
 
 /// Shows a notification of the system; a click on it opens the window.
@@ -124,6 +136,6 @@ pub fn notify(title: &str, text: &str) {
     crate::mac::notify(title, text);
     #[cfg(windows)]
     crate::windows::notify(title, text);
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let _ = (title, text);
+    #[cfg(target_os = "linux")]
+    crate::linux::notify(title, text);
 }

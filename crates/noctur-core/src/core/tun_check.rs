@@ -15,7 +15,12 @@ use crate::noctur::Noctur;
 use crate::yaml::Map;
 
 const TUN_ERROR: &str = "Start TUN listening error: ";
-const NOT_PERMITTED: &str = "configure tun interface: Connect: operation not permitted";
+
+/// Whether the core lacks the right to make a TUN: "configure tun interface: Connect: operation not permitted"
+/// on macOS, the same without "Connect" on Linux.
+fn is_not_permitted(reason: &str) -> bool {
+    reason.contains("configure tun interface: ") && reason.contains("operation not permitted")
+}
 
 #[derive(Default)]
 pub struct TunCheck {
@@ -45,7 +50,7 @@ impl Noctur {
         *self.tun_check.reason.lock().unwrap_or_else(PoisonError::into_inner) = reason.to_owned();
         // Every start and reload waits for its providers when this line comes, so the problem is
         // reported here, once.
-        if reason.contains(NOT_PERMITTED) && self.providers.end_all(&Error::TunNotPermitted) {
+        if is_not_permitted(reason) && self.providers.end_all(&Error::TunNotPermitted) {
             let noctur = self.clone();
             tokio::spawn(async move { noctur.switch_tun_off(TunProblem::NotPermitted).await });
         }
@@ -64,11 +69,8 @@ impl Noctur {
         let _ = self.api.apply_config(&self.config_file()).await;
         if self.tun_is_missing(&ticket).await {
             let reason = self.tun_check.reason.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            let problem = if reason.contains(NOT_PERMITTED) {
-                TunProblem::NotPermitted
-            } else {
-                TunProblem::Failed(reason)
-            };
+            let problem =
+                if is_not_permitted(&reason) { TunProblem::NotPermitted } else { TunProblem::Failed(reason) };
             self.switch_tun_off(problem).await;
         }
     }

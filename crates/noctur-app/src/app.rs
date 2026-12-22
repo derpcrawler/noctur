@@ -173,7 +173,8 @@ enum Message {
     NewestCore(Result<noctur_core::core::CoreRelease, Error>),
     /// A core was switched to, downloaded or removed: the version now in use, if it is a downloaded one.
     CoreUsed(Result<Option<String>, Error>),
-    Rights(Result<bool, Error>),
+    /// The core's rights after a try to change them, and how the try went.
+    Rights(bool, Result<(), Error>),
     PanelUpdated(Result<(), Error>),
     Groups {
         asked: u64,
@@ -473,7 +474,7 @@ impl App {
                 let buttons = window::run(id, crate::mac::prepare_window).discard();
                 #[cfg(windows)]
                 let buttons = window::run(id, crate::windows::prepare_window).discard();
-                #[cfg(not(any(target_os = "macos", windows)))]
+                #[cfg(target_os = "linux")]
                 let buttons = Task::none();
                 return Task::batch([buttons, window::gain_focus(id)]);
             }
@@ -507,12 +508,20 @@ impl App {
             }
             // On Windows this lags one change behind; `Told::AppsDark` says it there.
             Message::SystemTheme(mode) if !cfg!(windows) => {
-                self.dark_system = mode != theme::Mode::Light;
+                // On Linux a new window comes with no mode, whatever the desktop's is, so the desktop is asked.
+                self.dark_system =
+                    if cfg!(target_os = "linux") { system::apps_dark() } else { mode != theme::Mode::Light };
                 self.choose_look();
             }
             Message::SystemTheme(_) => {}
             Message::Second => return self.on_second(),
-            Message::Maximized(on) => self.model.maximized = on,
+            Message::Maximized(on) => {
+                self.model.maximized = on;
+                #[cfg(target_os = "linux")]
+                if !on {
+                    self.place.size = self.model.size;
+                }
+            }
             Message::Opening(Ok(Started { library, claim })) => return self.begin(library.0, &claim),
             Message::Told(what) => return self.on_told(what),
             Message::Opening(Err(e)) => {
@@ -752,13 +761,12 @@ impl App {
                     Err(e) => self.complain(&e),
                 }
             }
-            Message::Rights(result) => match result {
-                Ok(rights) => self.model.cores.tun_rights = Some(rights),
-                Err(e) => {
-                    self.model.cores.tun_rights = Some(false);
+            Message::Rights(rights, result) => {
+                self.model.cores.tun_rights = Some(rights);
+                if let Err(e) = result {
                     self.complain(&e);
                 }
-            },
+            }
             Message::Pasted(text) => {
                 if let (Some(form), Some(text)) = (&mut self.model.form, text) {
                     form.change(Change::Link(text.trim().to_owned()));
@@ -823,7 +831,8 @@ impl App {
                 if self.note_corner() {
                     self.place.size = size;
                 }
-                #[cfg(not(windows))]
+                // On Linux once the window has said that it is not maximized.
+                #[cfg(target_os = "macos")]
                 {
                     self.place.size = size;
                 }
@@ -887,7 +896,9 @@ impl App {
         let position = {
             #[cfg(target_os = "macos")]
             let screens = crate::mac::screens();
-            #[cfg(not(target_os = "macos"))]
+            // The desktop places the window: under Wayland no app can, and what X11 is asked for it moves onto
+            // a screen itself.
+            #[cfg(target_os = "linux")]
             let screens = Vec::new();
             self.place = self.place.on(&screens);
             self.place.corner.map_or(window::Position::Centered, window::Position::Specific)
@@ -908,9 +919,14 @@ impl App {
                 titlebar_transparent: true,
                 fullsize_content_view: true,
             },
-            // No frame, as in 1.5: the window draws its caption buttons (page/caption.rs).
-            #[cfg(windows)]
+            // No frame: the window draws its caption buttons (page/caption.rs).
+            #[cfg(not(target_os = "macos"))]
             decorations: false,
+            #[cfg(target_os = "linux")]
+            platform_specific: window::settings::PlatformSpecific {
+                application_id: crate::linux::APP_ID.into(),
+                ..Default::default()
+            },
             #[cfg(windows)]
             platform_specific: window::settings::PlatformSpecific {
                 undecorated_shadow: true,
@@ -949,6 +965,12 @@ impl App {
         // Nothing would be left without the library.
         if self.library.is_none() {
             return self.quit();
+        }
+        #[cfg(target_os = "linux")]
+        if !crate::linux::shows_tray_icons() {
+            // The question tells what quitting does; a second try to close the window quits.
+            let asked = matches!(self.model.question, Some(Question::Quit));
+            return if asked { self.quit() } else { self.act(Action::AskToQuit) };
         }
         self.keep_place();
         self.model.menu = None;
@@ -1233,6 +1255,8 @@ impl App {
             let (library, runtime) = (noctur.clone(), tokio::runtime::Handle::current());
             crate::mac::before_the_end(move || runtime.block_on(library.shut_down()));
         }
+        #[cfg(target_os = "linux")]
+        crate::linux::listen();
         #[cfg(windows)]
         {
             crate::windows::name_the_app();
@@ -1847,7 +1871,7 @@ impl App {
                     .chain(window::is_maximized(id).map(Message::Maximized));
             }
             Action::Minimize => return self.window.map_or(Task::none(), |id| window::minimize(id, true)),
-            Action::CloseWindow => return self.close_window("the window's own close button (Windows)"),
+            Action::CloseWindow => return self.close_window("the window's own close button"),
             Action::Resize(direction) => {
                 return self.window.map_or(Task::none(), |id| window::drag_resize(id, direction.direction()));
             }
@@ -2070,8 +2094,7 @@ impl App {
                     } else {
                         library.revoke_tun_rights().await
                     };
-                    let rights = library.has_tun_rights().await;
-                    Message::Rights(result.map(|()| rights))
+                    Message::Rights(library.has_tun_rights().await, result)
                 })
             }
             CoreChange::Set(path, value) => {

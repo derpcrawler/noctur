@@ -1,0 +1,12 @@
+// The core runs as the user and tells systemd-resolved to send names through its TUN, and takes that back at the
+// end. Without this rule the desktop asks for a password at each of the four steps, and the core waits meanwhile.
+// It is for the user at the computer only, not for one logged in from elsewhere. That user can already send all
+// traffic through the core, whose file has the right to make a TUN.
+polkit.addRule(function (action, subject) {
+    var steps = ["set-dns-servers", "set-domains", "set-default-route", "revert"];
+    var prefix = "org.freedesktop.resolve1.";
+    if (subject.local && subject.active && action.id.indexOf(prefix) === 0 &&
+        steps.indexOf(action.id.substring(prefix.length)) >= 0) {
+        return polkit.Result.YES;
+    }
+});

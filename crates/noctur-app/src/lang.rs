@@ -148,6 +148,7 @@ texts! {
     section_appearance: "Appearance", "Оформление", "外观";
     section_advanced: "Advanced", "Дополнительно", "高级";
     section_shortcuts: "Shortcuts", "Сочетания клавиш", "快捷键";
+    shortcuts_wayland: "Wayland gives apps no system-wide shortcuts, so these work only in an X11 session.", "Wayland не даёт приложениям глобальных сочетаний клавиш, поэтому они работают только в сеансе X11.", "Wayland 不允许应用使用全局快捷键，因此这些快捷键仅在 X11 会话中有效。";
     section_about: "About", "О программе", "关于";
     github: "GitHub Repository", "GitHub-репозиторий", "GitHub 仓库";
     main_switch: "Main Switch", "Основной переключатель", "主开关";
@@ -645,6 +646,7 @@ texts! {
     core_crashed: "The Core Stopped", "Ядро остановилось", "内核已停止";
     core_missing: "Core Not Found", "Ядро не найдено", "找不到内核";
     core_missing_text: "The core file is missing. Most likely your antivirus removed or blocked it: add the Noctur folder to its exclusions, then reinstall Noctur.", "Файл ядра пропал. Скорее всего, его удалил или заблокировал антивирус: добавьте папку Noctur в исключения антивируса и переустановите Noctur.", "内核文件不见了，多半是被杀毒软件删除或拦截了。请把 Noctur 的文件夹加入杀毒软件的排除列表，然后重新安装 Noctur。";
+    core_missing_linux: "The core file is missing. Reinstall Noctur.", "Файл ядра пропал. Переустановите Noctur.", "内核文件不见了。请重新安装 Noctur。";
     profile_rejected: "The Core Refused the Profile", "Ядро не приняло профиль", "内核拒绝了该配置";
     check_timed_out: "The core did not finish checking the profile in time.", "Ядро не успело проверить профиль.", "内核未能及时完成配置检查。";
     profile_unreadable: "The Profile Cannot Be Read", "Профиль не читается", "无法读取配置";

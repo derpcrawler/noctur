@@ -1,0 +1,5 @@
+# noctur.rules in the form of polkit 0.105, which Debian 11 and Ubuntu 22.04 and older have.
+[Noctur sends names through its TUN]
+Identity=unix-user:*
+Action=org.freedesktop.resolve1.set-dns-servers;org.freedesktop.resolve1.set-domains;org.freedesktop.resolve1.set-default-route;org.freedesktop.resolve1.revert
+ResultActive=yes

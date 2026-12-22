@@ -1,0 +1,36 @@
+#!/bin/sh
+# Runs after an installation and after an update, on every kind of package. Each step can run again.
+PATH="$PATH:/usr/sbin:/usr/bin:/sbin:/bin"
+command=/usr/bin/noctur
+app=/opt/Noctur/noctur
+
+# Noctur 1.5 registered its command as an alternative.
+if command -v update-alternatives >/dev/null 2>&1; then
+    update-alternatives --remove noctur "$app" >/dev/null 2>&1 || true
+fi
+ln -sf "$app" "$command"
+
+# What the core needs for the TUN: CAP_NET_ADMIN for the device and its routes, CAP_NET_BIND_SERVICE for DNS on
+# port 53. The core runs as the user, without root rights. Settings, Core can take them away and give them back.
+core=/opt/Noctur/resources/sidecar/mihomo
+if command -v setcap >/dev/null 2>&1; then
+    setcap cap_net_admin,cap_net_bind_service=+ep "$core" ||
+        echo "Could not give the core its rights for TUN; Settings, Core in Noctur can."
+fi
+
+# Noctur 1.5's profile for its browser engine, which Noctur 1.6 has no use for.
+profile=/etc/apparmor.d/noctur
+if [ -f "$profile" ] && grep -q /opt/Noctur "$profile"; then
+    if command -v apparmor_parser >/dev/null 2>&1; then
+        apparmor_parser --remove "$profile" >/dev/null 2>&1 || true
+    fi
+    rm -f "$profile"
+fi
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+exit 0

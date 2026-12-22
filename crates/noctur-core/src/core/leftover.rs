@@ -71,7 +71,21 @@ fn process_behind(endpoint: &Path) -> Option<u32> {
     (found != 0 && process > 0).then_some(process)
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-fn process_behind(_endpoint: &Path) -> Option<u32> {
-    None
+#[cfg(target_os = "linux")]
+fn process_behind(endpoint: &Path) -> Option<u32> {
+    use std::os::fd::AsRawFd;
+    let connection = std::os::unix::net::UnixStream::connect(endpoint).ok()?;
+    let mut peer = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut size = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: the buffer and its size match what SO_PEERCRED writes.
+    let result = unsafe {
+        libc::getsockopt(
+            connection.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &raw mut size,
+        )
+    };
+    (result == 0).then(|| u32::try_from(peer.pid).ok()).flatten().filter(|id| *id > 0)
 }

@@ -94,7 +94,29 @@ impl From<AdminProblem> for Error {
     }
 }
 
+/// Linux: runs a shell script as root, after polkit has asked for a password.
+#[cfg(target_os = "linux")]
+pub(crate) async fn run_as_root(runner: &dyn Runner, shell: &str) -> Result<(), AdminProblem> {
+    /// pkexec's own codes: the user closed the prompt, and the user may not or nothing could ask.
+    const CLOSED: i32 = 126;
+    const REFUSED: i32 = 127;
+    // No time limit: the user may take long to type the password.
+    let command = Command::new("pkexec", ["/bin/sh", "-c", shell]).limit(None);
+    let output = runner.run(command).await;
+    let output = output.map_err(|e| AdminProblem::Failed { code: None, message: e.to_string() })?;
+    match output.code {
+        Some(0) => Ok(()),
+        Some(CLOSED) => Err(AdminProblem::Declined),
+        // The script's own message, or pkexec's.
+        code => Err(AdminProblem::Failed {
+            code: code.filter(|code| *code != REFUSED),
+            message: output.stderr.trim().to_owned(),
+        }),
+    }
+}
+
 /// macOS: runs a shell script as root.
+#[cfg(not(target_os = "linux"))]
 pub(crate) async fn run_as_root(runner: &dyn Runner, shell: &str) -> Result<(), AdminProblem> {
     // No time limit: the user may take long to type the password.
     let command = Command::new("/usr/bin/osascript", ["-e", &apple_script(shell, true)]).limit(None);
@@ -136,6 +158,7 @@ impl Noctur {
 
     /// Windows: runs a program as administrator and waits for it. The user is asked unless the app has
     /// these rights already.
+    #[cfg_attr(target_os = "linux", expect(dead_code))]
     pub(crate) async fn run_as_administrator(&self, program: &str, args: &[&str]) -> Result<(), Error> {
         if self.is_administrator().await {
             self.runner.read(Command::new(program, args)).await?;

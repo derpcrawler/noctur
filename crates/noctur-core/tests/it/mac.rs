@@ -140,6 +140,8 @@ impl Runner for Mac {
                 }
                 "/usr/sbin/ioreg" => "\"IOPlatformUUID\" = \"00000000-1111-2222-3333-444444444444\"".into(),
                 "/usr/sbin/sysctl" | "/usr/bin/sw_vers" => "x".into(),
+                // The same tests on Linux: a desktop without a proxy.
+                "gsettings" => if args[0] == "get" { "'none'\n" } else { "" }.into(),
                 "/usr/bin/osascript" => {
                     let script = self.script.lock().unwrap();
                     let answer = script.as_ref().unwrap_or_else(|| panic!("unexpected script: {args:?}"));

@@ -16,6 +16,7 @@ mod http;
 #[cfg(unix)]
 mod lifecycle;
 #[cfg(unix)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod mac;
 #[cfg(unix)]
 mod profiles;

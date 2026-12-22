@@ -28,7 +28,8 @@ const BASED_ON: [Project; 4] = [
     Project { name: "Koala Clash", author: "coolcoala", part: |t| t.attr_koala },
 ];
 
-/// Software first, then icons and fonts. sysproxy-rs and Twemoji are in the Windows program only.
+/// Software first, then icons and fonts. sysproxy-rs is in the Windows program only, and Twemoji
+/// not in the one for macOS.
 fn included() -> Vec<Project> {
     let mut list =
         vec![Project { name: "iced", author: "Héctor Ramón and contributors", part: |t| t.attr_iced }];
@@ -45,7 +46,7 @@ fn included() -> Vec<Project> {
         Project { name: "Onest", author: "The Onest Project Authors", part: |t| t.attr_onest },
         Project { name: "JetBrains Mono", author: "JetBrains", part: |t| t.attr_mono },
     ]);
-    if cfg!(windows) {
+    if !cfg!(target_os = "macos") {
         list.push(Project {
             name: "Twemoji",
             author: "Twitter; the font by Mozilla",

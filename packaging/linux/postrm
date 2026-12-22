@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs after the files are removed, and cleans up only when Noctur is really uninstalled:
+#   deb: "remove" or "purge" then, and "upgrade", "failed-upgrade", "abort-..." or "disappear" otherwise
+#   rpm: the number of versions left, 0 then
+#   pacman: only then, with the version
+case "$1" in
+    upgrade | failed-upgrade | abort-install | abort-upgrade | disappear) exit 0 ;;
+    [1-9] | [1-9][0-9]) exit 0 ;;
+esac
+command=/usr/bin/noctur
+if [ -L "$command" ] && [ "$(readlink "$command")" = /opt/Noctur/noctur ]; then
+    rm -f "$command"
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+exit 0

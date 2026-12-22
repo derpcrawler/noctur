@@ -120,7 +120,15 @@ fn is_install_heading(line: &str) -> bool {
     text.len() < line.len() && word == Some("Install")
 }
 
-const PACKAGE: &str = if cfg!(windows) { "x64-setup.exe" } else { "arm64.pkg" };
+/// The end of the name of this system's package. On Linux no file has it: the three kinds of packages are
+/// installed by hand, from the release's page.
+const PACKAGE: &str = if cfg!(windows) {
+    "x64-setup.exe"
+} else if cfg!(target_os = "linux") {
+    "linux"
+} else {
+    "arm64.pkg"
+};
 
 /// Codes the script for macOS ends with.
 const WRONG_CHECKSUM: i32 = 12;

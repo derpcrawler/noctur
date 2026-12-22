@@ -202,6 +202,7 @@ impl Noctur {
         Tasks { locations: self.paths.locations(), runner: &*self.runner }
     }
 
+    #[cfg_attr(target_os = "linux", expect(dead_code))]
     pub(super) fn write_task(&self, name: &str, trigger: Trigger) -> Result<PathBuf, Error> {
         self.tasks().write_task(name, trigger)
     }

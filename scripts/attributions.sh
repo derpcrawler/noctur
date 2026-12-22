@@ -1,6 +1,6 @@
 #!/bin/sh
-# Writes the list of Rust libraries in ATTRIBUTIONS.md: every library the app is built with for macOS and
-# Windows (normal dependencies of noctur-app and noctur-core, not the ones used only to build or test), with
+# Writes the list of Rust libraries in ATTRIBUTIONS.md: every library the app is built with for macOS,
+# Windows and Linux (normal dependencies of noctur-app and noctur-core, not the ones used only to build or test), with
 # its version, licence and repository, from Cargo's own data. Run it again when Cargo.lock changes, and
 # at packaging. Everything above the marker line in ATTRIBUTIONS.md is kept as written.
 set -eu
@@ -18,7 +18,7 @@ trap 'rm -rf "$work"' EXIT
 # What the app is built with: cargo tree's normal dependencies, for each target, without the workspace's own
 # crates. (cargo metadata's resolve unites the features of every crate in the workspace, tests and examples
 # included, and so lists libraries the app is not built with.)
-for target in aarch64-apple-darwin x86_64-pc-windows-msvc; do
+for target in aarch64-apple-darwin x86_64-pc-windows-msvc x86_64-unknown-linux-gnu; do
   cargo tree --locked -q -p noctur-app -e normal --target "$target" --prefix none --format '{p}'
 done | sed 's/ (.*//' | awk '$1 !~ /^noctur-/ { sub(/^v/, "", $2); print $1 "\t" $2 }' | sort -u > "$work/used.tsv"
 # Each one's licence and repository, as its own Cargo.toml gives them.

@@ -4,7 +4,7 @@
 
 <h1 align="center">Noctur</h1>
 
-<p align="center">A modern client for the <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> core with the full feature set, native on macOS and Windows</p>
+<p align="center">A modern client for the <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> core with the full feature set, native on macOS, Windows and Linux</p>
 
 <p align="center">
   <a href="https://github.com/derpcrawler/noctur/releases"><img src="https://img.shields.io/github/v/release/derpcrawler/noctur?include_prereleases&label=beta"></a>
@@ -13,7 +13,7 @@
 
 <p align="center"><img src="./docs/screenshots/home.png" alt="Home: the plan, the connection and its route, IP addresses, traffic and proxy groups" width="800" /></p>
 
-Noctur 1.6 is a beta for macOS and Windows, rebuilt in Rust as a native app. Linux packages come with a later version.
+Noctur 1.6 is a beta for macOS, Windows and Linux, rebuilt in Rust as a native app.
 
 ## Features
 
@@ -37,6 +37,9 @@ Get the beta from [Releases](https://github.com/derpcrawler/noctur/releases).
 |---|---|
 | macOS 13 or later, Apple Silicon | `Noctur_<version>_arm64.pkg` |
 | Windows 10 or 11, x64 | `Noctur_<version>_x64-setup.exe` |
+| Debian 11, Ubuntu 20.04 or later, x64 | `Noctur_<version>_amd64.deb` |
+| Fedora and other RPM systems, x64 | `Noctur_<version>_x86_64.rpm` |
+| Arch, x64 | `Noctur_<version>_x64.pkg.tar.xz` |
 
 ### First launch
 
@@ -45,7 +48,16 @@ The builds are not signed with an Apple or Microsoft certificate, so macOS and W
 - **macOS:** open System Settings, Privacy & Security, click Open Anyway next to the message about the installer, and run it again.
 - **Windows:** in the "Windows protected your PC" message, click More info, then Run anyway.
 
+On Linux nothing asks. Install the package with `sudo apt install ./<file>`, `sudo dnf install ./<file>` or `sudo pacman -U <file>`.
+
 Install it over Noctur 1.5: your settings, profiles and autostart carry over.
+
+### On Linux
+
+- The core runs as you, not as root. The package gives it the two rights TUN needs; you can take them back in Settings, Core.
+- GNOME shows tray icons only with the AppIndicator extension. Without it, closing the window asks whether to quit.
+- System-wide shortcuts work in X11 sessions only, as Wayland has none for apps.
+- For a new version, Noctur opens the release page. Install the package over the old one, then choose Restart App in the tray menu.
 
 Found a bug? [Open an issue](https://github.com/derpcrawler/noctur/issues).
 
@@ -63,9 +75,10 @@ cargo run --release -p noctur-app   # a development build with its own data, whi
 
 | Command | What it does |
 |---|---|
-| `sh scripts/check.sh` | Formatting, lints and tests, and the Windows build checked with cargo-xwin |
+| `sh scripts/check.sh` | Formatting, lints and tests, and the Windows and Linux code checked |
 | `sh scripts/package-mac.sh` | The macOS package, in `dist/macos/` |
 | `sh scripts/package-windows.sh` | The Windows installer, built on macOS with cargo-xwin and makensis, in `dist/windows/` |
+| `sh scripts/package-linux.sh` | The Linux packages, built on macOS with cargo-zigbuild and rpmbuild, in `dist/linux/` |
 
 ## Screenshots
 

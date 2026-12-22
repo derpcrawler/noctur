@@ -46,7 +46,7 @@ impl MenuBar {
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(chosen)));
         TrayIconEvent::set_event_handler(Some(|event| {
             // The other button opens the menu.
-            let toggles = if cfg!(windows) { MouseButton::Left } else { MouseButton::Right };
+            let toggles = if cfg!(target_os = "macos") { MouseButton::Right } else { MouseButton::Left };
             if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, .. } = event
                 && button == toggles
             {
@@ -130,38 +130,39 @@ impl MenuBar {
     }
 }
 
-/// Windows shows 1.5's coloured icons by the clock, at the size the screen's scaling asks for.
-#[cfg(windows)]
+/// Windows and Linux show 1.5's coloured icons, Windows at the size the screen's scaling asks for. A Linux
+/// desktop scales the icon itself.
+#[cfg(not(target_os = "macos"))]
 fn icon(connected: bool) -> Option<Icon> {
     let file: &[u8] = if connected {
         include_bytes!("../assets/images/tray-on.ico")
     } else {
         include_bytes!("../assets/images/tray-off.ico")
     };
+    #[cfg(windows)]
     let size = crate::windows::tray_icon_size();
+    #[cfg(target_os = "linux")]
+    let size = 48;
     let picture = image::load_from_memory(file).ok()?;
     let picture = picture.resize_exact(size, size, image::imageops::FilterType::Lanczos3).into_rgba8();
     Icon::from_rgba(picture.to_vec(), size, size).ok()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn icon(connected: bool) -> Option<Icon> {
     let file: &[u8] = if connected {
         include_bytes!("../assets/images/bar-on.png")
     } else {
         include_bytes!("../assets/images/bar-off.png")
     };
-    let mut picture = image::load_from_memory(file).ok()?.into_rgba8();
-    if cfg!(target_os = "macos") {
-        // `tray-icon` draws an icon 22 pt high. With clear space above and below it the mark is 18 pt, the
-        // size of the system's own.
-        let room = picture.height() * 22 / 18;
-        let mut higher = image::RgbaImage::new(picture.width(), room);
-        let above = i64::from((room - picture.height()) / 2);
-        image::imageops::overlay(&mut higher, &picture, 0, above);
-        picture = higher;
-    }
-    Icon::from_rgba(picture.to_vec(), picture.width(), picture.height()).ok()
+    let picture = image::load_from_memory(file).ok()?.into_rgba8();
+    // `tray-icon` draws an icon 22 pt high. With clear space above and below it the mark is 18 pt, the size of
+    // the system's own.
+    let room = picture.height() * 22 / 18;
+    let mut higher = image::RgbaImage::new(picture.width(), room);
+    let above = i64::from((room - picture.height()) / 2);
+    image::imageops::overlay(&mut higher, &picture, 0, above);
+    Icon::from_rgba(higher.to_vec(), higher.width(), higher.height()).ok()
 }
 
 struct Builder {

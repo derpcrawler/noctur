@@ -29,7 +29,8 @@ pub fn describe(error: &Error, t: &Texts, support: Option<&str>) -> Option<Messa
     match error {
         Error::Overtaken | Error::ShuttingDown | Error::Declined | Error::Cancelled | Error::Busy => None,
         Error::CoreMissing(path) => {
-            message(t.core_missing, format!("{}\n{}", t.core_missing_text, path.display()))
+            let text = if cfg!(target_os = "linux") { t.core_missing_linux } else { t.core_missing_text };
+            message(t.core_missing, format!("{text}\n{}", path.display()))
         }
         Error::ProfileRejected(reason) => with_support(message(t.profile_rejected, reason), support),
         Error::CheckTimedOut => message(t.core_failed, t.check_timed_out),
