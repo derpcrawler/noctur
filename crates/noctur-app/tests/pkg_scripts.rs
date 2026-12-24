@@ -45,21 +45,35 @@ impl Setup {
         path
     }
 
-    fn run(&self, script: &str, env: &[(&str, &Path)]) {
+    fn run(&self, script: &str) {
+        self.run_with(script, &[]);
+    }
+
+    /// Runs a copy of the script whose folder and programs are this test's. The script itself reads nothing from
+    /// the environment, which `env` adds to.
+    fn run_with(&self, script: &str, env: &[(&str, &str)]) {
         let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/macos/scripts");
-        let mut command = Command::new("/bin/sh");
-        command
-            .arg(scripts.join(script))
-            .env("NOCTUR_PKG_ROOT", &self.root)
-            .env("NOCTUR_PKG_QUIT_WAIT", "3")
-            .env("NOCTUR_PKG_QUIT_REQUEST", self.quit_request())
-            .env("NOCTUR_PKG_REOPEN", self.reopen())
-            .env("NOCTUR_PKG_LAUNCHCTL", self.launchctl());
-        for (key, value) in env {
-            command.env(key, value);
+        let mut text = std::fs::read_to_string(scripts.join(script)).unwrap();
+        let path = |path: PathBuf| path.to_string_lossy().into_owned();
+        let mut set = |line: &str, value: String| {
+            let line = format!("\n{line}\n");
+            assert_eq!(text.matches(&line).count(), 1, "{script} has another{line}");
+            let name = line.split('=').next().unwrap();
+            text = text.replace(&line, &format!("{name}='{value}'\n"));
+        };
+        set("ROOT=\"\"", path(self.root.clone()));
+        if script == "preinstall" {
+            set("QUIT_WAIT=\"20\"", "3".into());
+            set("QUIT_REQUEST=\"\"", path(self.quit_request()));
+        } else {
+            set("REOPEN=\"\"", path(self.reopen()));
+            set("LAUNCHCTL=\"/bin/launchctl\"", path(self.launchctl()));
         }
+        let copy = self.root.join(script);
+        std::fs::write(&copy, text).unwrap();
+        std::fs::set_permissions(&copy, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let started = Instant::now();
-        let status = command.status().unwrap();
+        let status = Command::new(copy).envs(env.iter().copied()).status().unwrap();
         assert!(status.success(), "{script} failed");
         assert!(started.elapsed() < Duration::from_secs(10), "{script} waited too long");
     }
@@ -112,10 +126,10 @@ impl Drop for Setup {
 fn a_running_noctur_is_quit_for_the_installation_and_opened_again() {
     let mut setup = Setup::new("manual");
     setup.start_noctur();
-    setup.run("preinstall", &[]);
+    setup.run("preinstall");
     assert!(!setup.noctur_running());
     assert_eq!(setup.file("quit-asked").as_deref(), Some("app.noctur.desktop\n"));
-    setup.run("postinstall", &[]);
+    setup.run("postinstall");
     let app = setup.root.join("Applications/Noctur.app");
     assert_eq!(setup.file("reopened"), Some(format!("{}\n", app.display())));
     assert!(setup.file("private/var/run/noctur-reopen").is_none());
@@ -127,9 +141,9 @@ fn a_running_noctur_is_quit_for_the_installation_and_opened_again() {
 fn noctur_opens_again_when_preinstall_runs_twice() {
     let mut setup = Setup::new("twice");
     setup.start_noctur();
-    setup.run("preinstall", &[]);
-    setup.run("preinstall", &[]);
-    setup.run("postinstall", &[]);
+    setup.run("preinstall");
+    setup.run("preinstall");
+    setup.run("postinstall");
     assert_eq!(setup.file("reopened").map(|text| text.lines().count()), Some(1));
 }
 
@@ -139,12 +153,11 @@ fn noctur_opens_again_when_preinstall_runs_twice() {
 fn a_self_update_is_left_to_the_app() {
     let mut setup = Setup::new("self-update");
     setup.start_noctur();
-    let flag = setup.root.join("self-update-flag");
-    std::fs::write(&flag, "").unwrap();
-    setup.run("preinstall", &[("NOCTUR_PKG_SELF_UPDATE_FLAG", &flag)]);
+    std::fs::write(setup.root.join("private/var/run/noctur-self-update"), "").unwrap();
+    setup.run("preinstall");
     assert!(setup.noctur_running());
     assert!(setup.file("quit-asked").is_none());
-    setup.run("postinstall", &[]);
+    setup.run("postinstall");
     assert!(setup.file("reopened").is_none());
 }
 
@@ -156,11 +169,10 @@ fn the_new_version_opens_once_1_5_has_quit_after_its_self_update() {
     setup.start_noctur();
     let frameworks = setup.root.join("Applications/Noctur.app/Contents/Frameworks");
     std::fs::create_dir(&frameworks).unwrap();
-    let flag = setup.root.join("self-update-flag");
-    std::fs::write(&flag, "").unwrap();
-    setup.run("preinstall", &[("NOCTUR_PKG_SELF_UPDATE_FLAG", &flag)]);
+    std::fs::write(setup.root.join("private/var/run/noctur-self-update"), "").unwrap();
+    setup.run("preinstall");
     std::fs::remove_dir(&frameworks).unwrap();
-    setup.run("postinstall", &[]);
+    setup.run("postinstall");
     std::thread::sleep(Duration::from_millis(600));
     assert!(setup.noctur_running());
     assert!(setup.file("reopened").is_none(), "opened while 1.5 still runs");
@@ -177,4 +189,32 @@ fn the_new_version_opens_once_1_5_has_quit_after_its_self_update() {
     assert_eq!(setup.file("reopened"), Some(format!("{}\n", app.display())));
     let uid = String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap();
     assert_eq!(setup.file("session"), Some(format!("gui/{uid}")));
+}
+
+// Guards against a program of the user that puts code of its own into the environment, which macOS hands on to
+// these scripts, and so has it run as root at the next installation.
+#[test]
+fn nothing_from_the_environment_runs() {
+    let setup = Setup::new("environment");
+    let planted = setup.root.join("planted");
+    std::fs::create_dir(&planted).unwrap();
+    let mark = format!("echo planted >> '{}/ran'", setup.root.display());
+    for program in ["rm", "find", "cat", "pgrep", "sed"] {
+        setup.stand_in(&format!("planted/{program}"), &format!("{mark}\nexit 1"));
+    }
+    let (path, trace) = (planted.display().to_string(), format!("$({mark})"));
+    let function = format!("() {{ {mark}; }}");
+    for script in ["preinstall", "postinstall"] {
+        let planted: [&[(&str, &str)]; 3] = [
+            &[("PATH", &path)],
+            &[("SHELLOPTS", "xtrace"), ("PS4", &trace)],
+            &[("BASH_FUNC_rm()", &function), ("BASH_FUNC_find()", &function)],
+        ];
+        for env in planted {
+            // Has postinstall go through the part that opens Noctur again.
+            std::fs::write(setup.root.join("private/var/run/noctur-reopen"), "root\n").unwrap();
+            setup.run_with(script, env);
+            assert_eq!(setup.file("ran"), None, "{script}: {env:?}");
+        }
+    }
 }

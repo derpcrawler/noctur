@@ -1,9 +1,14 @@
-#!/bin/sh
-# Runs as root after the package's files are installed. NOCTUR_PKG_ROOT, NOCTUR_PKG_REOPEN_NOTE,
-# NOCTUR_PKG_REOPEN, NOCTUR_PKG_OPEN_AFTER_NOTE and NOCTUR_PKG_LAUNCHCTL exist for the tests, which run this
-# script against throwaway folders; the installer sets none of them.
+#!/bin/bash -p
+# Runs as root after the package's files are installed. As in preinstall, nothing is read from the environment.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
 
-ROOT="${NOCTUR_PKG_ROOT:-}"
+# The tests run a copy of this script with other values in these three lines, for throwaway folders and
+# stand-in programs (crates/noctur-app/tests/pkg_scripts.rs).
+ROOT=""
+REOPEN=""
+LAUNCHCTL="/bin/launchctl"
+
 APP="$ROOT/Applications/Noctur.app"
 CORE="$APP/Contents/Resources/sidecar/mihomo"
 status=0
@@ -24,15 +29,15 @@ fi
 
 # Open Noctur again if preinstall quit it for this installation, as the user who was running it. A note
 # older than 30 minutes is from an installation that did not finish and is only removed.
-REOPEN_NOTE="${NOCTUR_PKG_REOPEN_NOTE:-$ROOT/private/var/run/noctur-reopen}"
+REOPEN_NOTE="$ROOT/private/var/run/noctur-reopen"
 if [ -f "$REOPEN_NOTE" ] && [ -z "$(find "$REOPEN_NOTE" -mmin -30 2>/dev/null)" ]; then
     rm -f "$REOPEN_NOTE"
 elif [ -f "$REOPEN_NOTE" ]; then
     user="$(cat "$REOPEN_NOTE")"
     rm -f "$REOPEN_NOTE"
     echo "Noctur postinstall: opening Noctur again for $user"
-    if [ -n "${NOCTUR_PKG_REOPEN:-}" ]; then
-        "$NOCTUR_PKG_REOPEN" "$user" "$APP"
+    if [ -n "$REOPEN" ]; then
+        "$REOPEN" "$user" "$APP"
     elif [ -n "$user" ] && [ "$user" != "root" ] && id -u "$user" >/dev/null 2>&1; then
         launchctl asuser "$(id -u "$user")" sudo -u "$user" /usr/bin/open "$APP" >/dev/null 2>&1 &
     fi
@@ -41,15 +46,14 @@ fi
 # After 1.5's self-update, open 1.6 once 1.5 has quit (preinstall says why). 1.5 quits only after the
 # installation, and a process started here does not outlive it, so launchd does the waiting, in the session of
 # the user who runs 1.5. The job gives up after a minute, and removes itself at the end.
-OPEN_AFTER_NOTE="${NOCTUR_PKG_OPEN_AFTER_NOTE:-$ROOT/private/var/run/noctur-open-after}"
+OPEN_AFTER_NOTE="$ROOT/private/var/run/noctur-open-after"
 if [ -f "$OPEN_AFTER_NOTE" ]; then
     read -r pid uid < "$OPEN_AFTER_NOTE"
     rm -f "$OPEN_AFTER_NOTE"
-    LAUNCHCTL="${NOCTUR_PKG_LAUNCHCTL:-/bin/launchctl}"
     LABEL="app.noctur.desktop.open-after-update"
     JOB="$ROOT/private/var/run/$LABEL.plist"
     open="/usr/bin/open '$APP'"
-    if [ -n "${NOCTUR_PKG_REOPEN:-}" ]; then open="'$NOCTUR_PKG_REOPEN' '' '$APP'"; fi
+    if [ -n "$REOPEN" ]; then open="'$REOPEN' '' '$APP'"; fi
     case "$pid$uid" in
         "" | *[!0-9]*) uid=0 ;;
     esac

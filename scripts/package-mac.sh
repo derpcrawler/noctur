@@ -32,7 +32,8 @@ case "$(file -b "$core")" in
   *) echo "$core is not the macOS arm64 core; run noctur-desktop's prepare.mjs --arm64 --mac" >&2; exit 1 ;;
 esac
 
-NOCTUR_BUILD="$build, $commit" cargo build --release -p noctur-app --features release
+NOCTUR_BUILD="$build, $commit" cargo build --release -p noctur-app \
+  --features "release${NOCTUR_TEST_FEATURES:+,$NOCTUR_TEST_FEATURES}"
 
 out=dist/macos
 rm -rf "$out"
@@ -117,7 +118,17 @@ cat > "$out/distribution.xml" <<XML
 </installer-gui-script>
 XML
 package="$out/Noctur_${version}_arm64.pkg"
-productbuild --distribution "$out/distribution.xml" --package-path "$out" "$package" >/dev/null
-rm -rf "$root" "$out/app.noctur.desktop.pkg"
+productbuild --distribution "$out/distribution.xml" --package-path "$out" "$out/product.pkg" >/dev/null
+# productbuild notes the name of the account that built the package beside each part. Packed again without owners
+# and times; the installer takes the owners of the app's files from the Bom, where they are root's.
+mkdir "$out/parts"
+xar -x -f "$out/product.pkg" -C "$out/parts"
+(cd "$out/parts" && xar --distribution --compression none -c -f ../package.pkg -- *)
+mv "$out/package.pkg" "$package"
+if xar --dump-toc=- -f "$package" | grep -qE '<(user|group|uid|gid)>'; then
+  echo "$package names the account that built it" >&2
+  exit 1
+fi
+rm -rf "$root" "$out/parts" "$out/product.pkg" "$out/app.noctur.desktop.pkg"
 echo "$package (build $build, $commit, signed by $identity)"
 shasum -a 256 "$package"

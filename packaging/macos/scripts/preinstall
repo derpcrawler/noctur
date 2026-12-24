@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash -p
 # Runs as root before the package's files are installed.
 #
 # An installation by hand over a running Noctur (1.5 or 1.6, both at /Applications/Noctur.app) quits it
@@ -14,19 +14,24 @@
 # The installer replaces the old bundle as a whole (BundleOverwriteAction "upgrade"), so no file of 1.5
 # stays in it.
 #
-# NOCTUR_PKG_ROOT, NOCTUR_PKG_QUIT_WAIT, NOCTUR_PKG_QUIT_REQUEST, NOCTUR_PKG_SELF_UPDATE_FLAG,
-# NOCTUR_PKG_REOPEN_NOTE and NOCTUR_PKG_OPEN_AFTER_NOTE exist for the tests, which run this script against
-# throwaway folders and stand-in programs; the installer sets none of them.
+# Nothing here is read from the environment, since macOS can hand on the user's, which any program of theirs can
+# set: "-p" keeps bash from taking functions and options out of it, and PATH is set.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
 
-ROOT="${NOCTUR_PKG_ROOT:-}"
-QUIT_WAIT="${NOCTUR_PKG_QUIT_WAIT:-20}"
+# The tests run a copy of this script with other values in these three lines, for throwaway folders and a
+# stand-in program (crates/noctur-app/tests/pkg_scripts.rs).
+ROOT=""
+QUIT_WAIT="20"
+QUIT_REQUEST=""
+
 APP="$ROOT/Applications/Noctur.app"
 ID="app.noctur.desktop"
-SELF_UPDATE_FLAG="${NOCTUR_PKG_SELF_UPDATE_FLAG:-$ROOT/private/var/run/noctur-self-update}"
+SELF_UPDATE_FLAG="$ROOT/private/var/run/noctur-self-update"
 # A fixed path only root can write: macOS can run this script twice in one installation, and the second
 # run finds Noctur already gone, so the note is removed only by postinstall.
-REOPEN_NOTE="${NOCTUR_PKG_REOPEN_NOTE:-$ROOT/private/var/run/noctur-reopen}"
-OPEN_AFTER_NOTE="${NOCTUR_PKG_OPEN_AFTER_NOTE:-$ROOT/private/var/run/noctur-open-after}"
+REOPEN_NOTE="$ROOT/private/var/run/noctur-reopen"
+OPEN_AFTER_NOTE="$ROOT/private/var/run/noctur-open-after"
 
 # A path as an extended regular expression, for pgrep.
 ere() {
@@ -59,8 +64,8 @@ if running && self_update; then
 elif running; then
     echo "Noctur preinstall: quitting Noctur for the installation"
     user="$(stat -f%Su /dev/console 2>/dev/null)"
-    if [ -n "${NOCTUR_PKG_QUIT_REQUEST:-}" ]; then
-        "$NOCTUR_PKG_QUIT_REQUEST" "$ID" &
+    if [ -n "$QUIT_REQUEST" ]; then
+        "$QUIT_REQUEST" "$ID" &
     elif [ -n "$user" ] && [ "$user" != "root" ]; then
         launchctl asuser "$(id -u "$user")" sudo -u "$user" /usr/bin/osascript \
             -e "tell application id \"$ID\" to quit" -e 'delay 0.2' \
