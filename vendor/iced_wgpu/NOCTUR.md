@@ -31,7 +31,12 @@ seconds for the app's shaders at each opening of the window.
 shows the window. iced shows it before its first frame, and Windows fills it with white until then. The
 app sets the colour before it opens a window.
 
-The diff against the published crate is all in that file. Pictures drawn
+`src/image/vector.rs`, `options`: an SVG opens nothing. The logos and icons of a subscription are drawn here, and
+usvg by itself reads any file, device or network path that an SVG names in `href`. Of the pictures inside the
+SVG as `data:` links only a PNG of at most 2048 pixels a side is drawn (`png_size`), the limit of
+`crates/noctur-app/src/pictures.rs`, because it is unpacked whole. `cargo test -p iced_wgpu --lib` checks both.
+
+The diff against the published crate is all in these two files. Pictures drawn
 offscreen need no change: iced already makes their frame with `COPY_SRC`.
 
 ## On an iced update
@@ -42,10 +47,11 @@ offscreen need no change: iced already makes their frame with `COPY_SRC`.
    `SURFACE_COPYABLE` and `usage` in front of `surface.configure`, and the static itself; in `present` the
    timing around its three steps, with `FrameTimes` and `FRAME_HOOK` above it; `BASE_COLOR`, `clear` and its
    call in `create_surface`; `request` around `request_with`, with its `shader_compiler`, and `dx12_compiler`. If the surface is configured elsewhere by then, search for `TextureUsages::RENDER_ATTACHMENT`
-   in `src/window`.
+   in `src/window`. In `src/image/vector.rs` `options`, `png_size` and `WIDEST` with the call in `load`, and the
+   tests; search for `usvg::Options` in case an SVG is read elsewhere by then.
 3. Check that a primitive's `render` still gets the frame as `target` after the render pass is ended
    (`src/lib.rs`, the loop over `need_render`), and that wgpu still has `TextureView::texture`.
 4. Draw `state=settings scroll=110` with the picture tool and look at the band.
 
-If iced makes the surface copyable itself one day, or lets an app choose the surface's usage, this folder
-and the `[patch.crates-io]` lines go.
+If iced makes the surface copyable itself one day, or lets an app choose the surface's usage, and lets an app
+choose how an SVG is read, this folder and the `[patch.crates-io]` lines go.

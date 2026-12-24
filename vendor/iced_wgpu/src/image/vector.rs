@@ -31,6 +31,40 @@ impl Svg {
     }
 }
 
+/// Pixels a side of a picture inside an svg.
+const WIDEST: u32 = 2048;
+
+/// How an svg is read. It may come from a stranger, so nothing it names is
+/// opened: usvg by itself reads the files and network paths in `href`.
+/// Of the pictures inside the svg itself only a PNG is drawn, and no larger
+/// than [`WIDEST`], since it is unpacked whole.
+fn options(fontdb: Arc<usvg::fontdb::Database>) -> usvg::Options<'static> {
+    usvg::Options {
+        fontdb,
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, data, _| {
+                let (width, height) = png_size(&data)?;
+
+                (width.max(height) <= WIDEST)
+                    .then_some(usvg::ImageKind::PNG(data))
+            }),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    }
+}
+
+/// The width and height of a PNG, which its first chunk begins with.
+fn png_size(data: &[u8]) -> Option<(u32, u32)> {
+    let header = data.strip_prefix(b"\x89PNG\r\n\x1a\n")?.get(4..16)?;
+    let number = |at: usize| {
+        Some(u32::from_be_bytes(header.get(at..at + 4)?.try_into().ok()?))
+    };
+
+    header.starts_with(b"IHDR").then_some(())?;
+    Some((number(4)?, number(8)?))
+}
+
 /// Caches svg vector and raster data
 #[derive(Debug, Default)]
 pub struct Cache {
@@ -59,14 +93,12 @@ impl Cache {
             self.fontdb = Some(Arc::new(fontdb));
         }
 
-        let options = usvg::Options {
-            fontdb: self
-                .fontdb
+        let options = options(
+            self.fontdb
                 .as_ref()
                 .expect("fontdb must be initialized")
                 .clone(),
-            ..usvg::Options::default()
-        };
+        );
 
         let svg = match handle.data() {
             svg::Data::Path(path) => fs::read_to_string(path)
@@ -227,5 +259,54 @@ impl std::fmt::Debug for Svg {
             Svg::Loaded(_) => write!(f, "Svg::Loaded"),
             Svg::NotFound => write!(f, "Svg::NotFound"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many pictures an svg with one `<image>` of this link draws.
+    fn drawn(href: &str) -> usize {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">
+               <image width="9" height="9" href="{href}"/></svg>"#
+        );
+        let options = options(Arc::default());
+        let tree = usvg::Tree::from_str(&svg, &options).unwrap();
+        tree.root().children().len()
+    }
+
+    fn png(side: u32) -> Vec<u8> {
+        let mut file = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        file.extend(side.to_be_bytes());
+        file.extend(side.to_be_bytes());
+        file.extend([8, 6, 0, 0, 0]);
+        file
+    }
+
+    // Guards against a picture of a subscription that opens a file, a device
+    // or another computer's share by naming it.
+    #[test]
+    fn an_svg_opens_no_file() {
+        let file = std::env::temp_dir()
+            .join(format!("noctur-svg-{}.png", std::process::id()));
+        fs::write(&file, png(9)).unwrap();
+        let count = drawn(file.to_str().unwrap());
+        fs::remove_file(&file).unwrap();
+        assert_eq!(count, 0);
+    }
+
+    // Guards against a huge picture inside a small svg, which is unpacked
+    // whole; and against a logo that is a PNG inside an svg not being drawn.
+    #[test]
+    fn a_picture_inside_an_svg_has_a_largest_size() {
+        let link = |side| {
+            let bytes: String =
+                png(side).iter().map(|byte| format!("%{byte:02x}")).collect();
+            format!("data:image/png,{bytes}")
+        };
+        assert_eq!(drawn(&link(WIDEST)), 1);
+        assert_eq!(drawn(&link(WIDEST + 1)), 0);
     }
 }

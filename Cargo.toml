@@ -14,6 +14,6 @@ codegen-units = 1
 strip = true
 
 # iced_wgpu 0.14.0 with a few changes, so that a shader can read what is drawn before it: the window's
-# surface is made copyable (vendor/iced_wgpu/NOCTUR.md).
+# surface is made copyable, and an SVG opens no files (vendor/iced_wgpu/NOCTUR.md).
 [patch.crates-io]
 iced_wgpu = { path = "vendor/iced_wgpu" }
