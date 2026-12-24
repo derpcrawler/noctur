@@ -6,7 +6,7 @@ use std::path::Path;
 use super::ports::{self, PORT_KEYS, Port};
 use super::{clean, rules, tun_dns};
 use crate::address;
-use crate::files::is_core_config;
+use crate::files::{is_core_config, is_download_place};
 use crate::settings::app::{AppSettings, strings};
 use crate::settings::core::CoreSettings;
 use crate::yaml::{Map, Node};
@@ -89,9 +89,16 @@ impl Generated {
 
 /// Ways to reach the core's controller other than Noctur's own: the core is controlled through a socket
 /// or pipe Noctur names when it starts it, and the user's `external-controller`. A subscription is not
-/// trusted to open another one.
-const OTHER_CONTROLLERS: [&str; 3] =
-    ["external-controller-tls", "external-controller-unix", "external-controller-pipe"];
+/// trusted to open another one, nor a DNS server on the user's, which answers without the password. `tls` is
+/// the certificate of the first of them, and holds certificate authorities the core would trust for its own
+/// downloads, the web panel and the geo databases.
+const OTHER_CONTROLLERS: [&str; 5] = [
+    "external-controller-tls",
+    "external-controller-unix",
+    "external-controller-pipe",
+    "external-doh-server",
+    "tls",
+];
 
 /// What else opens a port besides the port keys: inbound listeners, port forwarding and the inbound
 /// servers of older cores.
@@ -102,6 +109,8 @@ pub fn generate(sources: Sources) -> Generated {
     for key in OTHER_CONTROLLERS {
         profile.remove(key);
     }
+    keep_the_system_out(&mut profile);
+    keep_inbounds_local(&mut profile);
     let ports = ports::ports(&profile, core, app);
     let settings = settings_to_merge(&mut profile, core, app, &ports);
     profile_rules(&mut profile, rule_changes);
@@ -122,6 +131,7 @@ pub fn generate(sources: Sources) -> Generated {
             dns.remove("listen");
         }
     } else if !config.truthy("allow-lan") {
+        // The user's own settings can name an address too, which "Allow LAN Connection" opens.
         keep_inbounds_local(&mut config);
     }
     if !matches!(LogLevel::read(&config), Some(LogLevel::Info | LogLevel::Debug)) {
@@ -134,27 +144,61 @@ pub fn generate(sources: Sources) -> Generated {
     Generated { config, log_level, ports }
 }
 
-/// Takes the path away from a subscription's downloaded providers that would land on the config Noctur
-/// writes for the core in `work`: the core would write the download over it, and load it unchecked on its
-/// next reload. Without a path the core keeps the download in a folder of its own.
-pub fn keep_providers_off_the_config(config: &mut Map, work: &Path) {
+/// Takes out what lets a subscription change the computer itself, as the core has the rights for it: a TUN of
+/// its own, which would take all traffic while Noctur shows its TUN off, a listener that serves the
+/// computer's files as the web page it pretends to be (`masquerade`), setting the clock, and firewall rules of
+/// its own (`iptables`, on Linux). The core ends itself when it cannot set those, which is the case with the TUN
+/// on and with the ports closed while disconnected.
+fn keep_the_system_out(profile: &mut Map) {
+    profile.remove("iptables");
+    if let Some(listeners) = profile.get_mut("listeners").and_then(Node::as_seq_mut) {
+        let is_tun = |listener: &Node| {
+            let kind = listener.as_map().and_then(|listener| listener.str("type"));
+            kind.is_some_and(|kind| kind.trim().eq_ignore_ascii_case("tun"))
+        };
+        listeners.retain(|listener| !is_tun(listener));
+        for listener in listeners.iter_mut().filter_map(Node::as_map_mut) {
+            // The core reads the key in any letter case, and takes the old long s for an s.
+            let keys = listener.keys().filter(|key| key.to_lowercase().replace('ſ', "s") == "masquerade");
+            for key in keys.map(str::to_owned).collect::<Vec<_>>() {
+                listener.remove(&key);
+            }
+        }
+    }
+    if let Some(ntp) = profile.map_mut("ntp") {
+        ntp.remove("write-to-system");
+    }
+}
+
+/// Takes the path away from a subscription's providers that would be saved over something else in the core's
+/// work folder `work`: the core writes a download to its path, whatever is there, and reads its own files from
+/// that folder again. Without a path it keeps the download in a folder of its own. The core reads the key in any
+/// letter case. A provider of the type "file" is not downloaded and may lie anywhere but on the config.
+pub fn keep_providers_apart(config: &mut Map, work: &Path) {
     for key in ["proxy-providers", "rule-providers"] {
         for (_, provider) in config.map_mut(key).into_iter().flat_map(Map::iter_mut) {
-            if let Some(provider) = provider.as_map_mut()
-                && provider.str("type") == Some("http")
-                && provider.str("path").is_some_and(|path| is_core_config(work, Path::new(path)))
-            {
-                provider.remove("path");
+            let Some(provider) = provider.as_map_mut() else { continue };
+            let is_file = provider.str("type") == Some("file");
+            let is_refused = |(key, value): (&str, &Node)| {
+                let path = Path::new(value.as_str().filter(|_| key.eq_ignore_ascii_case("path"))?);
+                let fine = if is_file { !is_core_config(work, path) } else { is_download_place(work, path) };
+                (!fine).then(|| key.to_owned())
+            };
+            let paths: Vec<String> = provider.iter().filter_map(is_refused).collect();
+            for key in paths {
+                provider.remove(&key);
             }
         }
     }
 }
 
-/// The address inbounds are bound to while the proxy is closed to the network.
+/// The address inbounds are bound to when they are not open to the network.
 const LOCAL: &str = "127.0.0.1";
 
-/// Binds a profile's other inbounds to the computer itself, as "Allow LAN Connection" off does for the
-/// port keys: mihomo applies `allow-lan` to those only.
+/// Binds the other inbounds to the computer itself, as "Allow LAN Connection" off does for the port keys:
+/// mihomo applies `allow-lan` to those only. A profile's are never open to the network. They can do without the
+/// password and the address ranges of Core Settings, which does not show them, so "Allow LAN Connection" speaks
+/// for the ports it lists.
 fn keep_inbounds_local(config: &mut Map) {
     for listener in config.get_mut("listeners").and_then(Node::as_seq_mut).into_iter().flatten() {
         if let Some(listener) = listener.as_map_mut()
@@ -199,11 +243,16 @@ fn is_local_host(host: &str) -> bool {
     host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+/// Whether only this computer reaches what listens at `host:port`. Without a host that is every address.
+pub fn is_local_address(address: &str) -> bool {
+    address.rsplit_once(':').is_some_and(|(host, _)| is_local_host(host))
+}
+
 /// `host:port` with the host on the computer itself; the port stays.
 fn local_address(address: &str) -> String {
     let address = address.trim();
     match address.rsplit_once(':') {
-        Some((host, _)) if is_local_host(host) => address.to_owned(),
+        Some(_) if is_local_address(address) => address.to_owned(),
         Some((_, port)) => format!("{LOCAL}:{port}"),
         None => address.to_owned(),
     }

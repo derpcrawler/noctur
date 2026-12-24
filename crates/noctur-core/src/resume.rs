@@ -49,7 +49,7 @@ impl Noctur {
             self.reload_config().await?;
         }
         if writes && self.sysproxy.requests() == requests {
-            self.set_system_proxy(true).await?;
+            self.renew_system_proxy().await?;
         }
         Ok(())
     }
@@ -78,16 +78,12 @@ pub async fn watch_network(noctur: Weak<Noctur>) {
                 noctur.system_proxy_in_background(false);
             }
             noctur.stop_core().await;
+            noctur.note_connection();
             stopped = true;
         } else if stopped && (online || !app.network_detection()) {
             noctur.log.note("Network", "the network is back, starting the core");
             match noctur.restart_core().await {
-                Ok(()) => {
-                    stopped = false;
-                    if noctur.writes_system_proxy() {
-                        noctur.system_proxy_in_background(true);
-                    }
-                }
+                Ok(()) => stopped = false,
                 // Tried again at the next look.
                 Err(e) => noctur.log.note("Network", &format!("starting the core failed: {e}")),
             }

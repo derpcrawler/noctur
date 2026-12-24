@@ -55,9 +55,9 @@ rules:
   - MATCH,Main
 ";
 
-// Guards against what the fake core cannot show: another text in the log, another answer of the API, or a
-// config mihomo takes in its check and not in a reload. System Proxy is on, so the port opens, but the
-// system's settings are the ones in memory. All traffic stays on this computer.
+// Guards against what the fake core cannot show: another text in the log, another answer of the API, a config
+// mihomo takes in its check and not in a reload, or a new password it does not ask for. System Proxy is on, so the
+// port opens, but the system's settings are the ones in memory. All traffic stays on this computer.
 #[tokio::test]
 #[ignore = "needs the real mihomo"]
 async fn real_core_runs_under_the_library() {
@@ -115,6 +115,14 @@ async fn real_core_runs_under_the_library() {
     assert_eq!(page, "hello");
     assert!(noctur.test_proxy("DE/1 \u{1F1E9}\u{1F1EA}", None, Some("http://127.0.0.1:1")).await.is_err());
 
+    // A password that is typed while the core runs. This computer needs one too here.
+    let users = "authentication: ['a:b']\nskip-auth-prefixes: []\n";
+    noctur.change_core_settings(&noctur_core::yaml::parse_map(users).unwrap()).await.unwrap();
+    noctur.reload_after_typing().await.unwrap();
+    let http = noctur_core::http::client(Some(17897)).unwrap();
+    let refused = http.get(format!("{}/page", server.address)).send().await.unwrap();
+    assert_eq!(refused.status(), 407);
+
     let (mut traffic, mut connections) = (false, false);
     while !(traffic && connections) {
         match tokio::time::timeout(Duration::from_secs(5), live.recv()).await.expect("the live streams") {
@@ -136,4 +144,46 @@ async fn real_core_runs_under_the_library() {
     eventually("the port closes", || std::net::TcpStream::connect("127.0.0.1:17897").is_err()).await;
     let log = std::fs::read_dir(fake.data().join("logs")).unwrap().next().unwrap().unwrap().path();
     assert!(!std::fs::read_to_string(log).unwrap().contains("Core not ready"));
+}
+
+// Guards against another text or answer when the core's port is taken, with which Noctur would show "Connected"
+// and send the system to the program that has it.
+#[tokio::test]
+#[ignore = "needs the real mihomo"]
+async fn real_core_without_its_port_is_not_connected() {
+    for allow_lan in [false, true] {
+        let other = std::net::TcpListener::bind("127.0.0.1:17899").unwrap();
+        let fake = Fake::new();
+        std::fs::remove_file(fake.program()).unwrap();
+        std::fs::copy(real_core(), fake.program()).unwrap();
+        fake.write_data(
+            "config.yaml",
+            "sysProxy: {enable: true}\nmainSwitchMode: sysproxy\nproxyMode: true\n",
+        );
+        fake.write_data("mihomo.yaml", &format!("allow-lan: {allow_lan}\n"));
+        fake.write_data("profiles/default.yaml", "mixed-port: 17899\n");
+        let mac = Mac::new(&["Wi-Fi"]);
+        let mut options = fake.options();
+        options.runner = mac.clone();
+        options.limits = Default::default();
+        let noctur = noctur_core::Noctur::open(options).await.unwrap();
+        let mut events = noctur.events();
+        noctur.start_core().await.unwrap().await.unwrap().unwrap();
+        let off = |e: &Event| {
+            if let Event::SystemProxySwitchedOff(e) = e { Some(e.clone()) } else { None }
+        };
+        let start = next_event(&mut events, off).await;
+        let connect = noctur.connect().await.unwrap_err();
+        for error in [start, connect] {
+            assert!(
+                matches!(&error, Error::ProxyPortClosed { port: 17899, reason } if !reason.is_empty()),
+                "allow-lan {allow_lan}: {error:?}"
+            );
+        }
+        assert_eq!((mac.changes().len(), noctur.connected_since()), (0, None));
+        drop(other);
+        noctur.connect().await.unwrap();
+        assert_eq!(mac.on().len(), 3);
+        noctur.shut_down().await;
+    }
 }

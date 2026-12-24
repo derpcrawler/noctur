@@ -7,6 +7,8 @@ use std::time::Duration;
 pub fn client(proxy_port: Option<u16>) -> reqwest::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
+        // The address a redirect comes from can hold a secret, which the next server has no use for.
+        .referer(false)
         .connect_timeout(Duration::from_secs(20))
         // Between two pieces of an answer.
         .read_timeout(Duration::from_secs(30));
@@ -16,12 +18,13 @@ pub fn client(proxy_port: Option<u16>) -> reqwest::Result<reqwest::Client> {
     builder.build()
 }
 
-/// An error with its causes. The outer message alone only names the address.
-pub fn describe(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
+/// An error with its causes. The outer message alone only names the address. Of an address only the host
+/// stays: the rest of a subscription's is its secret, and the text goes to the log and into messages.
+pub fn describe(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = without_paths(error);
     let mut source = error.source();
     while let Some(cause) = source {
-        let cause_text = cause.to_string();
+        let cause_text = without_paths(cause);
         if !text.contains(&cause_text) {
             text.push_str(": ");
             text.push_str(&cause_text);
@@ -29,4 +32,12 @@ pub fn describe(error: &dyn std::error::Error) -> String {
         source = cause.source();
     }
     text
+}
+
+fn without_paths(error: &(dyn std::error::Error + 'static)) -> String {
+    let text = error.to_string();
+    match error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::url) {
+        Some(url) => text.replace(url.as_str(), url.host_str().unwrap_or_default()),
+        None => text,
+    }
 }

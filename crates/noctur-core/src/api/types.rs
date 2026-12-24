@@ -9,6 +9,11 @@ fn or_empty<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(from: D) -
     Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
+/// A number of a provider's plan, which is the word of its server.
+fn usage<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
+    Ok(Option::deserialize(from)?.and_then(crate::profile::usage_number).unwrap_or_default())
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Version {
@@ -26,8 +31,9 @@ pub struct RunningConfig {
     pub tun: RunningTun,
     #[serde(deserialize_with = "or_empty")]
     pub mode: String,
-    #[serde(rename = "mixed-port", deserialize_with = "or_empty")]
-    pub mixed_port: u16,
+    /// The proxy port that is open, 0 for none. None when the core did not say.
+    #[serde(rename = "mixed-port")]
+    pub mixed_port: Option<u16>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -113,14 +119,14 @@ pub struct ProxyProvider {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ProviderTraffic {
-    #[serde(rename = "Upload", deserialize_with = "or_empty")]
+    #[serde(rename = "Upload", deserialize_with = "usage")]
     pub upload: i64,
-    #[serde(rename = "Download", deserialize_with = "or_empty")]
+    #[serde(rename = "Download", deserialize_with = "usage")]
     pub download: i64,
-    #[serde(rename = "Total", deserialize_with = "or_empty")]
+    #[serde(rename = "Total", deserialize_with = "usage")]
     pub total: i64,
     /// Seconds since 1970.
-    #[serde(rename = "Expire", deserialize_with = "or_empty")]
+    #[serde(rename = "Expire", deserialize_with = "usage")]
     pub expire: i64,
 }
 

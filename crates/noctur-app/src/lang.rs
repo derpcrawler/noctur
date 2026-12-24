@@ -269,8 +269,10 @@ texts! {
     core_not_found: "No mihomo or clash core found in the system, please install and try again", "В системе не найдено ядро mihomo или clash. Установите его и попробуйте снова", "未在系统中找到 mihomo 或 clash 内核，请安装后重试";
     rights: "Authorization Status", "Статус авторизации", "授权状态";
     rights_checking: "Checking", "Проверка", "检查中";
+    rights_of_system_core: "Only for Noctur’s own cores", "Только для ядер Noctur", "仅限 Noctur 自带内核";
     rights_given: "Authorized", "Авторизовано", "已授权";
     rights_missing: "Unauthorized", "Не авторизовано", "未授权";
+    other_cores: "Other Cores", "Другие ядра", "其他内核";
     grant_rights: "Authorize Core", "Авторизовать ядро", "授权内核";
     revoke_rights: "Revoke Authorization", "Отозвать авторизацию", "撤销授权";
     log_days: "Log Retention Days", "Дни хранения логов", "日志保留天数";
@@ -637,13 +639,18 @@ texts! {
     import_question: "Import this subscription?", "Импортировать эту подписку?", "要导入此订阅吗？";
     import_name: "Name: {}", "Имя: {}", "名称：{}";
     import_server: "Server: {}", "Сервер: {}", "服务器：{}";
+    import_http: "The address is not encrypted (plain http): anyone on the network path can read and change the subscription", "Адрес без шифрования (http): любой на пути по сети может прочитать и подменить подписку", "此地址未加密（http）：网络路径上的任何人都能读取并篡改订阅";
     import_warning: "Please ensure that the subscription config source is trusted, malicious configs may affect your network security", "Убедитесь, что источник конфигурации подписки надёжен: вредоносные конфигурации могут повлиять на безопасность вашей сети", "请确保订阅配置来源可信，恶意配置可能影响您的网络安全";
     import: "Import", "Импорт", "导入";
     imported: "Profile imported successfully", "Подписка успешно импортирована", "订阅导入成功";
 
     // Errors.
     core_failed: "The Core Did Not Start", "Ядро не запустилось", "内核未能启动";
+    core_pipe_taken: "Another program, or a core that is still running, has taken the name Noctur uses to talk to its core. Restart the computer and open Noctur again.", "Имя, по которому Noctur связывается со своим ядром, заняла другая программа или ещё работающее ядро. Перезагрузите компьютер и снова откройте Noctur.", "Noctur 与内核通信所用的名称已被其他程序或仍在运行的内核占用。请重启电脑，然后重新打开 Noctur。";
     core_crashed: "The Core Stopped", "Ядро остановилось", "内核已停止";
+    core_not_found_windows: "No mihomo or clash core found that only administrators can change. Put it in C:\\Program Files\\mihomo and try again.", "Не найдено ядро mihomo или clash, которое могут изменить только администраторы. Поместите его в C:\\Program Files\\mihomo и попробуйте снова.", "未找到只有管理员才能修改的 mihomo 或 clash 内核。请将其放入 C:\\Program Files\\mihomo，然后重试。";
+    system_core_unsafe: "System Core Not Used", "Системное ядро не используется", "未使用系统内核";
+    system_core_unsafe_text: "Noctur runs the core as administrator, and any program can change this file. The built-in core is used instead. To use this one, move it to C:\\Program Files\\mihomo and choose Use System Core again.", "Noctur запускает ядро с правами администратора, а этот файл может изменить любая программа. Вместо него работает встроенное ядро. Чтобы использовать это, переместите его в C:\\Program Files\\mihomo и снова выберите «Использовать системное ядро».", "Noctur 以管理员身份运行内核，而任何程序都可以修改此文件，因此改用内置内核。若要使用它，请将其移到 C:\\Program Files\\mihomo，然后重新选择“使用系统内核”。";
     core_missing: "Core Not Found", "Ядро не найдено", "找不到内核";
     core_missing_text: "The core file is missing. Most likely your antivirus removed or blocked it: add the Noctur folder to its exclusions, then reinstall Noctur.", "Файл ядра пропал. Скорее всего, его удалил или заблокировал антивирус: добавьте папку Noctur в исключения антивируса и переустановите Noctur.", "内核文件不见了，多半是被杀毒软件删除或拦截了。请把 Noctur 的文件夹加入杀毒软件的排除列表，然后重新安装 Noctur。";
     core_missing_linux: "The core file is missing. Reinstall Noctur.", "Файл ядра пропал. Переустановите Noctur.", "内核文件不见了。请重新安装 Noctur。";
@@ -657,6 +664,8 @@ texts! {
     older_runs_text: "Noctur 1.5 uses the same settings. Quit it, then open Noctur again.", "Noctur 1.5 использует те же настройки. Закройте его и откройте Noctur снова.", "Noctur 1.5 使用相同的设置。请先退出它，再打开 Noctur。";
     no_port: "System Proxy Needs a Port", "Системному прокси нужен порт", "系统代理需要端口";
     no_port_text: "The mixed port is 0. Set one in Settings.", "Смешанный порт равен 0. Укажите его в настройках.", "混合端口为 0。请在设置中设置一个端口。";
+    port_closed: "Port {} Is Not Available", "Порт {} недоступен", "端口 {} 不可用";
+    port_closed_text: "The core could not open this port, so System Proxy is off. Another app probably uses it: quit the other proxy app, or set another mixed port in Settings, then connect again.", "Ядро не смогло открыть этот порт, поэтому системный прокси выключен. Скорее всего, порт занят: закройте другое прокси-приложение или укажите в настройках другой смешанный порт и подключитесь снова.", "内核无法打开此端口，系统代理已关闭。该端口很可能被其他应用占用：请退出其他代理应用，或在设置中更换混合端口，然后重新连接。";
     mode_forbidden: "Global Mode Is Not Allowed", "Глобальный режим недоступен", "不允许全局模式";
     mode_forbidden_text: "This subscription allows the Rule mode only.", "Эта подписка разрешает только режим правил.", "此订阅仅允许规则模式。";
     not_added: "The Profile Was Not Added", "Профиль не добавлен", "未添加配置";
@@ -677,6 +686,8 @@ texts! {
     core_silent: "The Core Does Not Answer", "Ядро не отвечает", "内核无响应";
     command_failed: "A System Command Failed", "Системная команда не выполнена", "系统命令失败";
     file_failed: "A File Could Not Be Read or Written", "Не удалось прочитать или записать файл", "无法读取或写入文件";
+    core_not_authorized: "Core Not Authorized", "Ядро не авторизовано", "内核未授权";
+    core_not_authorized_text: "Other programs could have changed its file, so it gets no administrator rights. Reinstall Noctur, or download the core again.", "Его файл могли изменить другие программы, поэтому права администратора ему не выданы. Переустановите Noctur или скачайте ядро заново.", "其他程序可能改动过它的文件，因此未授予管理员权限。请重新安装 Noctur，或重新下载内核。";
     wrong_checksum: "The Downloaded File Is Not the Published One", "Загруженный файл не совпадает с опубликованным", "下载的文件与发布的不一致";
     wrong_checksum_text: "Its SHA-256 is different. Nothing was installed.", "Его SHA-256 отличается. Ничего не установлено.", "其 SHA-256 不同。未安装任何内容。";
     no_installer: "There is no installer for this system in the release.", "В выпуске нет установщика для этой системы.", "该版本没有适用于此系统的安装程序。";

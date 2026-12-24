@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use saphyr_parser::{Event, Parser};
+use saphyr_parser::{Event, ScanError};
 use serde_json::Value;
 
 use crate::editor::Problem;
@@ -18,6 +18,9 @@ use crate::lang::{Language, Texts, fill};
 
 /// Problems shown at most: past these the file has a deeper fault.
 const SHOWN: usize = 100;
+/// Problems looked for at most, before the first of them by line are shown. Each takes memory, and a list can
+/// have one for every item.
+const FOUND: usize = 10_000;
 
 fn schema(language: Language) -> &'static Value {
     static SCHEMAS: [OnceLock<Value>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
@@ -29,22 +32,18 @@ fn schema(language: Language) -> &'static Value {
     SCHEMAS[at].get_or_init(|| serde_json::from_str(text).unwrap_or(Value::Bool(true)))
 }
 
-/// The problems of a profile, or of any YAML read as one; empty when it passes.
 /// Where a text stops being YAML, and why.
 pub fn broken(text: &str) -> Option<Problem> {
-    lines(text).err()
+    let e = noctur_core::yaml::events(text).find_map(Result::err)?;
+    Some(Problem { line: e.marker().line(), message: e.info().to_owned() })
 }
 
+/// The problems of a profile, or of any YAML read as one; empty when it passes.
 pub fn check(text: &str, t: &Texts) -> Vec<Problem> {
-    let lines = match lines(text) {
-        Ok(lines) => lines,
-        Err(problem) => return vec![problem],
+    let instance = match noctur_core::yaml::parse(text) {
+        Ok(node) => node.to_json(),
+        Err(e) => return vec![broken(text).unwrap_or(Problem { line: 1, message: e.to_string() })],
     };
-    let node = match noctur_core::yaml::parse(text) {
-        Ok(node) => node,
-        Err(e) => return vec![Problem { line: 1, message: e.to_string() }],
-    };
-    let instance = node.to_json();
     let checker = Checker {
         root: schema(t.language),
         t,
@@ -54,115 +53,117 @@ pub fn check(text: &str, t: &Texts) -> Vec<Problem> {
     let mut found = Vec::new();
     checker.validate(checker.root, &instance, &mut Vec::new(), &mut found);
     checker.prefixed_keys(&instance, &mut found);
-    let mut problems: Vec<Problem> = found
-        .into_iter()
-        .map(|found| Problem { line: line_of(&lines, &found.path), message: found.message })
-        .collect();
+    let lines = lines(text, &found);
+    let mut problems: Vec<Problem> =
+        found.into_iter().zip(lines).map(|(found, line)| Problem { line, message: found.message }).collect();
     problems.sort_by_key(|problem| problem.line);
     problems.dedup();
     problems.truncate(SHOWN);
     problems
 }
 
-/// The line of the nearest part of `path` that has one; the first line for the top.
-fn line_of(lines: &HashMap<String, usize>, path: &[String]) -> usize {
-    (0..=path.len()).rev().find_map(|end| lines.get(&key(&path[..end])).copied()).unwrap_or(1)
+/// One step from a value to one inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Step<'a> {
+    Key(&'a str),
+    Item(usize),
 }
 
-fn key(path: &[String]) -> String {
-    path.join("\u{1}")
+/// The places problems were found at, and every place on the way to them, as a tree. The first is the top.
+#[derive(Default)]
+struct Places<'a> {
+    inside: HashMap<(usize, Step<'a>), usize>,
+    lines: Vec<Option<usize>>,
 }
 
+/// The list or mapping being read, with its number in `Places` when problems are in it. `value` is the number
+/// of the value that comes next, once its key was read.
 enum Frame {
-    Map { path: Vec<String>, key: Option<String> },
-    Seq { path: Vec<String>, next: usize },
+    Map { place: Option<usize>, value: Option<Option<usize>> },
+    Seq { place: Option<usize>, next: usize },
 }
 
-/// The line of each key and list item, by its path; or the parser's problem with its line.
-fn lines(text: &str) -> Result<HashMap<String, usize>, Problem> {
-    let mut lines = HashMap::new();
-    let mut stack: Vec<Frame> = Vec::new();
-    // The path of the node an event starts, and whether it is a key.
-    fn place(stack: &mut [Frame]) -> (Option<Vec<String>>, bool) {
-        match stack.last_mut() {
-            None => (Some(Vec::new()), false),
-            Some(Frame::Map { key: None, .. }) => (None, true),
-            Some(Frame::Map { path, key: Some(key) }) => {
-                let mut child = path.clone();
-                child.push(key.clone());
-                (Some(child), false)
-            }
-            Some(Frame::Seq { path, next }) => {
-                let mut child = path.clone();
-                child.push(next.to_string());
-                *next += 1;
-                (Some(child), false)
+/// The line of each problem: that of the nearest part of its path that has one, or the first.
+fn lines(text: &str, found: &[Found]) -> Vec<usize> {
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let mut places = Places { lines: vec![None], ..Default::default() };
+    for found in found {
+        let mut place = 0;
+        for step in &found.path {
+            let new = places.lines.len();
+            place = *places.inside.entry((place, *step)).or_insert(new);
+            if place == new {
+                places.lines.push(None);
             }
         }
     }
-    // A value ended: its mapping waits for the next key.
-    fn done(stack: &mut [Frame]) {
-        if let Some(Frame::Map { key, .. }) = stack.last_mut() {
-            *key = None;
+    // The text was read before, so an error cannot come.
+    let _ = places.read(text);
+    let line = |found: &Found| {
+        let mut place = 0;
+        let mut line = places.lines[0];
+        for step in &found.path {
+            place = places.inside[&(place, *step)];
+            line = places.lines[place].or(line);
         }
-    }
-    for event in Parser::new_from_str(text) {
-        let (event, span) =
-            event.map_err(|e| Problem { line: e.marker().line(), message: e.info().to_owned() })?;
-        let line = span.start.line();
-        match event {
-            Event::Scalar(value, ..) => match place(&mut stack) {
-                (_, true) => {
-                    if let Some(Frame::Map { path, key }) = stack.last_mut() {
-                        let mut child = path.clone();
-                        child.push(value.to_string());
-                        lines.entry(self::key(&child)).or_insert(line);
-                        *key = Some(value.to_string());
-                    }
-                }
-                (path, false) => {
-                    if let Some(path) = path {
-                        lines.entry(self::key(&path)).or_insert(line);
-                    }
-                    done(&mut stack);
-                }
-            },
-            Event::Alias(_) => {
-                let (_, is_key) = place(&mut stack);
-                if is_key {
-                    if let Some(Frame::Map { key, .. }) = stack.last_mut() {
-                        *key = Some(String::new());
-                    }
-                } else {
-                    done(&mut stack);
-                }
-            }
-            Event::SequenceStart(..) | Event::MappingStart(..) => {
-                // Each level copies the path above it, so a deep file would fill memory.
-                if stack.len() >= noctur_core::yaml::MAX_DEPTH {
-                    return Err(Problem { line, message: "the file is nested too deeply".into() });
-                }
-                let (path, _) = place(&mut stack);
-                let path = path.unwrap_or_default();
-                lines.entry(self::key(&path)).or_insert(line);
-                stack.push(if matches!(event, Event::SequenceStart(..)) {
-                    Frame::Seq { path, next: 0 }
-                } else {
-                    Frame::Map { path, key: None }
-                });
-            }
-            Event::SequenceEnd | Event::MappingEnd => {
+        line.unwrap_or(1)
+    };
+    found.iter().map(line).collect()
+}
+
+impl Places<'_> {
+    fn read(&mut self, text: &str) -> Result<(), ScanError> {
+        let mut stack: Vec<Frame> = Vec::new();
+        for event in noctur_core::yaml::events(text) {
+            let (event, span) = event?;
+            let line = span.start.line();
+            if matches!(event, Event::SequenceEnd | Event::MappingEnd) {
                 stack.pop();
-                done(&mut stack);
+                continue;
             }
-            _ => {}
+            if !matches!(
+                event,
+                Event::Scalar(..) | Event::Alias(_) | Event::SequenceStart(..) | Event::MappingStart(..)
+            ) {
+                continue;
+            }
+            let place = match stack.last_mut() {
+                None => Some(0),
+                Some(Frame::Seq { place, next }) => {
+                    let item = Step::Item(*next);
+                    *next += 1;
+                    place.and_then(|place| self.inside.get(&(place, item)).copied())
+                }
+                Some(Frame::Map { place, value: value @ None }) => {
+                    let key = match &event {
+                        Event::Scalar(key, ..) => {
+                            place.and_then(|place| self.inside.get(&(place, Step::Key(key))).copied())
+                        }
+                        _ => None,
+                    };
+                    *value = Some(key);
+                    key
+                }
+                Some(Frame::Map { value, .. }) => value.take().flatten(),
+            };
+            // A value keeps the line of its key.
+            if let Some(place) = place {
+                self.lines[place].get_or_insert(line);
+            }
+            match event {
+                Event::SequenceStart(..) => stack.push(Frame::Seq { place, next: 0 }),
+                Event::MappingStart(..) => stack.push(Frame::Map { place, value: None }),
+                _ => {}
+            }
         }
+        Ok(())
     }
-    Ok(lines)
 }
 
-struct Found {
-    path: Vec<String>,
+struct Found<'i> {
+    path: Vec<Step<'i>>,
     message: String,
 }
 
@@ -196,7 +197,7 @@ fn has_type(value: &Value, wanted: &str) -> bool {
 }
 
 impl Checker<'_> {
-    fn add(&self, out: &mut Vec<Found>, path: &[String], message: String) {
+    fn add<'i>(&self, out: &mut Vec<Found<'i>>, path: &[Step<'i>], message: String) {
         out.push(Found { path: path.to_vec(), message });
     }
 
@@ -212,19 +213,33 @@ impl Checker<'_> {
         compiled.as_ref().is_none_or(|regex| regex.is_match(text))
     }
 
-    fn passes(&self, schema: &Value, instance: &Value, path: &mut Vec<String>) -> Vec<Found> {
-        self.fits(schema, instance, path).0
+    fn passes<'i>(&self, schema: &Value, instance: &'i Value, path: &mut Vec<Step<'i>>) -> bool {
+        self.fits(schema, instance, path).0.is_empty()
     }
 
     /// The problems, and how many fixed values matched.
-    fn fits(&self, schema: &Value, instance: &Value, path: &mut Vec<String>) -> (Vec<Found>, usize) {
+    fn fits<'i>(
+        &self,
+        schema: &Value,
+        instance: &'i Value,
+        path: &mut Vec<Step<'i>>,
+    ) -> (Vec<Found<'i>>, usize) {
         let before = self.fitting.get();
         let mut out = Vec::new();
         self.validate(schema, instance, path, &mut out);
         (out, self.fitting.get() - before)
     }
 
-    fn validate(&self, schema: &Value, instance: &Value, path: &mut Vec<String>, out: &mut Vec<Found>) {
+    fn validate<'i>(
+        &self,
+        schema: &Value,
+        instance: &'i Value,
+        path: &mut Vec<Step<'i>>,
+        out: &mut Vec<Found<'i>>,
+    ) {
+        if out.len() >= FOUND {
+            return;
+        }
         let t = self.t;
         let schema = match schema {
             Value::Bool(true) => return,
@@ -285,7 +300,7 @@ impl Checker<'_> {
             }
         }
         if let Value::Object(object) = instance {
-            self.object(schema, object, path, out);
+            self.object(schema, instance, object, path, out);
         }
         if let (Some(items), Value::Array(values)) = (schema.get("items"), instance) {
             for (at, value) in values.iter().enumerate() {
@@ -293,7 +308,7 @@ impl Checker<'_> {
                     Value::Array(each) => each.get(at).unwrap_or(&Value::Bool(true)),
                     one => one,
                 };
-                path.push(at.to_string());
+                path.push(Step::Item(at));
                 self.validate(item, value, path, out);
                 path.pop();
             }
@@ -323,24 +338,26 @@ impl Checker<'_> {
             out.extend(best.map(|(found, _)| found).unwrap_or_default());
         }
         if let Some(not) = schema.get("not")
-            && self.passes(not, instance, path).is_empty()
+            && self.passes(not, instance, path)
         {
             self.add(out, path, t.schema_not.into());
         }
         if let Some(condition) = schema.get("if") {
-            let branch = if self.passes(condition, instance, path).is_empty() { "then" } else { "else" };
+            let branch = if self.passes(condition, instance, path) { "then" } else { "else" };
             if let Some(branch) = schema.get(branch) {
                 self.validate(branch, instance, path, out);
             }
         }
     }
 
-    fn object(
+    /// `instance` is the mapping `object` as a value.
+    fn object<'i>(
         &self,
         schema: &serde_json::Map<String, Value>,
-        object: &serde_json::Map<String, Value>,
-        path: &mut Vec<String>,
-        out: &mut Vec<Found>,
+        instance: &'i Value,
+        object: &'i serde_json::Map<String, Value>,
+        path: &mut Vec<Step<'i>>,
+        out: &mut Vec<Found<'i>>,
     ) {
         let t = self.t;
         if let Some(Value::Array(required)) = schema.get("required") {
@@ -353,7 +370,7 @@ impl Checker<'_> {
         let properties = schema.get("properties").and_then(Value::as_object);
         let patterns = schema.get("patternProperties").and_then(Value::as_object);
         for (name, value) in object {
-            path.push(name.clone());
+            path.push(Step::Key(name));
             let mut known = false;
             if let Some(property) = properties.and_then(|properties| properties.get(name)) {
                 known = true;
@@ -370,7 +387,7 @@ impl Checker<'_> {
                     Some(Value::Bool(false)) => {
                         path.pop();
                         self.add(out, path, fill(t.schema_extra, &[name]));
-                        path.push(name.clone());
+                        path.push(Step::Key(name));
                     }
                     Some(extra @ Value::Object(_)) => self.validate(extra, value, path, out),
                     _ => {}
@@ -392,9 +409,7 @@ impl Checker<'_> {
                             }
                         }
                     }
-                    needed @ Value::Object(_) => {
-                        self.validate(needed, &Value::Object(object.clone()), path, out)
-                    }
+                    needed @ Value::Object(_) => self.validate(needed, instance, path, out),
                     _ => {}
                 }
             }
@@ -403,7 +418,7 @@ impl Checker<'_> {
 
     /// The keys 1.5 adds to the schema for overrides: `+rules` or `rules+` add to a list, `key!` replaces a
     /// mapping.
-    fn prefixed_keys(&self, instance: &Value, out: &mut Vec<Found>) {
+    fn prefixed_keys<'i>(&self, instance: &'i Value, out: &mut Vec<Found<'i>>) {
         let Value::Object(object) = instance else { return };
         for (name, value) in object {
             let wanted = if name.starts_with('+') || name.ends_with('+') {
@@ -414,7 +429,7 @@ impl Checker<'_> {
                 continue;
             };
             if type_of(value) != wanted {
-                self.add(out, std::slice::from_ref(name), fill(self.t.schema_type, &[wanted]));
+                self.add(out, &[Step::Key(name)], fill(self.t.schema_type, &[wanted]));
             }
         }
     }
@@ -454,11 +469,28 @@ mod tests {
         assert_eq!(check(text, english()), []);
     }
 
-    // Guards against a deeply nested file in an editor filling memory: each level of the line pass copies
-    // the path above it, and block nesting has no limit in the parser.
+    // Guards against a deeply nested file in an editor filling memory: block nesting has no limit in the
+    // parser.
     #[test]
     fn a_deep_file_is_refused() {
         assert!(broken(&"- ".repeat(2000)).is_some());
+    }
+
+    // Guards against a list with a problem in every item filling the memory before the first ones
+    // are shown.
+    #[test]
+    fn the_search_for_problems_ends() {
+        let t = english();
+        let checker = Checker {
+            root: schema(t.language),
+            t,
+            patterns: Default::default(),
+            fitting: Default::default(),
+        };
+        let rules = serde_json::json!({ "rules": vec!["x"; 2 * FOUND] });
+        let mut found = Vec::new();
+        checker.validate(checker.root, &rules, &mut Vec::new(), &mut found);
+        assert_eq!(found.len(), FOUND);
     }
 
     // Guards against a broken file reaching the core: YAML the parser cannot read is shown with its line.

@@ -8,7 +8,7 @@ use super::subscription::{Download, Request, download};
 use super::{ProfileItem, ProfileList, headers};
 use crate::error::Error;
 use crate::event::Event;
-use crate::files::{is_core_config, lexical, remove_if_present, write_private};
+use crate::files::{core_path, is_core_config, lexical, remove_if_present, write_private};
 use crate::noctur::Noctur;
 use crate::settings::core::Mode;
 use crate::yaml::Map;
@@ -129,6 +129,9 @@ impl Noctur {
 
     async fn download(&self, item: &ProfileItem) -> Result<Download, Error> {
         let url = item.url.as_deref().ok_or(Error::NotALink)?;
+        // While Noctur is disconnected its port is closed, and the download goes out directly, also for a
+        // subscription that asks for the proxy: when all its servers have changed, no connection comes up
+        // any more, and a download that waited for one would never bring the new servers.
         let port = self.generated().and_then(|g| g.open_mixed_port()).filter(|_| item.use_proxy);
         let http = crate::http::client(port).map_err(|e| Error::File(e.to_string()))?;
         let own_agent = item.user_agent.clone().or_else(|| self.app_settings().user_agent());
@@ -203,8 +206,12 @@ impl Noctur {
             self.emit(Event::CoreFailed(e));
         }
         let folder = self.paths.work(Some(id));
-        if folder.is_dir() {
-            std::fs::remove_dir_all(folder)?;
+        // On macOS the core makes folders there as root, which the user cannot empty. The profile is gone all
+        // the same.
+        if folder.is_dir()
+            && let Err(e) = std::fs::remove_dir_all(&folder)
+        {
+            self.log.note("Profiles", &format!("{} stays: {e}", folder.display()));
         }
         Ok(())
     }
@@ -302,7 +309,7 @@ impl Noctur {
     /// lists in Safe Paths. The path comes from the subscription, and the file is shown, saved and
     /// converted from here, so a path that leads anywhere else, or climbs out with "..", is refused.
     fn provider_path(&self, path: &Path) -> Result<PathBuf, Error> {
-        let full = lexical(&self.work_folder().join(path));
+        let full = core_path(&self.work_folder(), path);
         if is_core_config(&self.work_folder(), &full) {
             return Err(Error::File(format!("{} is the core's own config", path.display())));
         }

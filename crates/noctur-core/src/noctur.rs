@@ -9,7 +9,7 @@ use tokio::sync::{Notify, OnceCell, broadcast};
 
 use crate::api::{ApiError, CoreApi, Stream, Streams};
 use crate::cache::{AddressCache, DelayCache, now_ms};
-use crate::config::{Generated, LogLevel, Sources, generate, keep_providers_off_the_config, ports};
+use crate::config::{Generated, LogLevel, Sources, generate, keep_providers_apart, ports};
 use crate::connection::Connection;
 use crate::core::leftover::check_older_version;
 use crate::core::log::Log;
@@ -99,6 +99,8 @@ pub struct Noctur {
     /// The last delay test that started by itself.
     pub(crate) automatic_test: Mutex<Option<Instant>>,
     core_starts: AtomicU64,
+    /// Counts the calls of `reload_after_typing`.
+    typed: AtomicU64,
     connected_since: Mutex<Option<i64>>,
     pub(crate) shutting_down: AtomicBool,
     pub(crate) shutdown: OnceCell<()>,
@@ -164,6 +166,7 @@ impl Noctur {
             device: OnceCell::new(),
             automatic_test: Mutex::new(None),
             core_starts: AtomicU64::new(0),
+            typed: AtomicU64::new(0),
             connected_since: Mutex::new(None),
             shutting_down: AtomicBool::new(false),
             shutdown: OnceCell::new(),
@@ -233,6 +236,17 @@ impl Noctur {
         Ok(())
     }
 
+    /// Lets Noctur's own settings for DNS, sniffing or the TUN apply (`controlDns`, `controlSniff`,
+    /// `controlTun`), or the profile's again.
+    pub async fn take_over(self: &Arc<Self>, key: &str, on: bool) -> Result<(), Error> {
+        self.change_app_settings(&[(key, on)].into_iter().collect::<Map>())?;
+        if on || key == "controlTun" {
+            // The settings may have been left out while the profile decided: this puts them back.
+            self.change_core_settings(&Map::new()).await?;
+        }
+        if self.core_is_running() { self.reload_config().await } else { Ok(()) }
+    }
+
     /// Merges `patch` into the core's settings and hands the change to the running core. What the core
     /// cannot change while it runs applies with the next reload or start.
     pub async fn change_core_settings(self: &Arc<Self>, patch: &Map) -> Result<(), Error> {
@@ -260,6 +274,7 @@ impl Noctur {
                 None => {}
             }
         }
+        self.before_port_opens(&generated).await;
         if !live.is_empty() {
             let _ = self.api.patch_config(Node::Map(live).to_json()).await;
         }
@@ -335,7 +350,7 @@ impl Noctur {
             app: &self.app_settings(),
         });
         let folder = self.work_folder();
-        keep_providers_off_the_config(&mut generated.config, &folder);
+        keep_providers_apart(&mut generated.config, &folder);
         let generated = Arc::new(generated);
         if !folder.exists() {
             std::fs::create_dir_all(&folder)?;
@@ -357,28 +372,52 @@ impl Noctur {
     /// The system proxy, when Noctur sets it, points here once the core listens, and is taken back when
     /// the core cannot start, so that the system is never left pointing at a port nothing answers.
     pub async fn start_core(self: &Arc<Self>) -> Result<Ready, Error> {
-        let started = self.supervisor.start_core(false).await;
-        if self.writes_system_proxy()
-            && let Err(e) = self.set_system_proxy(started.is_ok()).await
-        {
-            self.log.note("System proxy", &format!("following the core's start failed: {e}"));
+        let started = self.supervisor.start_core().await;
+        if !matches!(started, Err(Error::Overtaken)) {
+            self.proxy_follows_core(started.is_ok()).await;
         }
         started
+    }
+
+    /// Points the system here while a core runs, and nowhere when none does, after a start that came up or
+    /// failed. The time of the connection follows too. A start also brings back what another program changed in
+    /// the system's settings meanwhile. A core that goes on after a refused restart keeps its port, whatever
+    /// port the refused config names.
+    pub(crate) async fn proxy_follows_core(self: &Arc<Self>, started: bool) {
+        let running = self.core_is_running();
+        if !running {
+            self.note_connection();
+        } else if !started {
+            return;
+        }
+        if !self.writes_system_proxy() || !(running || self.points_here().await) {
+            return;
+        }
+        if running && self.points_here().await {
+            // Most often nothing changes, so the restart does not wait for it.
+            return self.system_proxy_in_background(true);
+        }
+        let followed =
+            if running { self.renew_system_proxy().await } else { self.set_system_proxy(false).await };
+        if let Err(e) = followed {
+            self.log.note("System proxy", &format!("following the core's start failed: {e}"));
+        }
     }
 
     /// The core keeps failing and is not started again: the system no longer points at its port.
     pub(crate) fn core_given_up(self: &Arc<Self>, error: Error) {
         self.emit(Event::CoreFailed(error));
+        self.note_connection();
         if self.writes_system_proxy() {
             self.system_proxy_in_background(false);
         }
     }
 
-    /// Stops the core and starts it again, and waits until it is ready. A restart that a newer one
-    /// overtakes is no error, nor is one that meets the app's shutdown. A TUN the core may not create has
-    /// its own event.
-    pub async fn restart_core(&self) -> Result<(), Error> {
-        let result = match self.supervisor.start_core(true).await {
+    /// Starts the core anew, and waits until it is ready. A core that runs goes on when the new config is
+    /// refused. A restart that a newer one overtakes is no error, nor is one that meets the app's shutdown.
+    /// A TUN the core may not create has its own event.
+    pub async fn restart_core(self: &Arc<Self>) -> Result<(), Error> {
+        let result = match self.start_core().await {
             Ok(ready) => ready.await.unwrap_or(Err(Error::Overtaken)),
             Err(e) => Err(e),
         };
@@ -401,9 +440,15 @@ impl Noctur {
         self.core_starts.load(Ordering::SeqCst)
     }
 
-    /// Has the running core take over the current profile and settings, without a restart.
+    /// Has the running core take over the current profile and settings, without a restart. A core whose
+    /// work folder is another one by now is restarted: it refuses a config from outside its own folder.
     pub async fn reload_config(self: &Arc<Self>) -> Result<(), Error> {
+        if self.core_is_running() && !self.supervisor.started_in(&self.work_folder()) {
+            return self.restart_core().await;
+        }
         let generated = self.generate()?;
+        self.close_port_not_ours().await;
+        self.before_port_opens(&generated).await;
         let wait = self.providers.expect(generated.providers());
         let ticket = self.tun_check.begin();
         self.api.apply_config(&self.config_file()).await.map_err(|e| match e {
@@ -418,6 +463,19 @@ impl Noctur {
         self.check_tun(ticket).await;
         self.apply_log_level(generated.log_level).await;
         Ok(())
+    }
+
+    /// Reloads the config once no newer call has come for a moment. For a setting that is saved with every key
+    /// typed and that the core takes only with a reload, as it does the users of its proxy.
+    pub async fn reload_after_typing(self: &Arc<Self>) -> Result<(), Error> {
+        let typed = self.typed.fetch_add(1, Ordering::SeqCst) + 1;
+        tokio::time::sleep(self.limits.typing).await;
+        let latest = self.typed.load(Ordering::SeqCst) == typed;
+        if latest && self.core_is_running() && !self.is_shutting_down() {
+            self.reload_config().await
+        } else {
+            Ok(())
+        }
     }
 
     /// Waits for the providers of a start or reload, then announces them.
@@ -458,7 +516,7 @@ impl Noctur {
 
     // The connection.
 
-    /// When the connection came up, in milliseconds since 1970; None while it is off.
+    /// When the connection came up, in milliseconds since 1970; None while it is off or no core runs.
     pub fn connected_since(&self) -> Option<i64> {
         *lock(&self.connected_since)
     }
@@ -466,7 +524,7 @@ impl Noctur {
     /// Records whether the connection is on. Called after whole actions only, never between their steps,
     /// so a change of method while connected keeps the time.
     pub(crate) fn note_connection(&self) {
-        let on = self.core_settings().tun() || self.app_settings().proxy_mode();
+        let on = self.core_is_running() && (self.core_settings().tun() || self.app_settings().proxy_mode());
         let mut since = lock(&self.connected_since);
         let next = on.then(|| since.unwrap_or_else(now_ms));
         if *since != next {

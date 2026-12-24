@@ -15,6 +15,11 @@ use crate::config::LogLevel;
 
 /// How long a request waits for the core's answer.
 const ANSWER_LIMIT_MS: u64 = 15_000;
+/// The largest answer that is read. The longest honest ones list each server again for every group, or some
+/// hundred thousand rules.
+const MAX_ANSWER: usize = 128 * 1024 * 1024;
+/// The largest list of servers and groups. Its many short names take several times as much memory once read.
+const MAX_PROXIES: usize = 64 * 1024 * 1024;
 const DELAY_TEST_DEFAULT_MS: u64 = 5_000;
 const TEST_URL: &str = "https://www.gstatic.com/generate_204";
 
@@ -92,7 +97,20 @@ impl CoreApi {
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T, ApiError> {
-        Ok(self.send(Method::GET, path, query, None).await?.json().await?)
+        self.get_within(path, query, MAX_ANSWER).await
+    }
+
+    async fn get_within<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        max: usize,
+    ) -> Result<T, ApiError> {
+        let too_long = || ApiError::Unreachable("the answer is too long".into());
+        let answer = self.send(Method::GET, path, query, None).await?;
+        let body =
+            crate::profile::capped(answer, max).await.map_err(|e| e.map_or_else(too_long, Into::into))?;
+        serde_json::from_slice(&body).map_err(|e| ApiError::Unreachable(e.to_string()))
     }
 
     /// Asks for `{key: content}` and gives the content.
@@ -132,7 +150,7 @@ impl CoreApi {
     }
 
     pub async fn proxies(&self) -> Result<Proxies, ApiError> {
-        self.get("/proxies", &[]).await
+        self.get_within("/proxies", &[], MAX_PROXIES).await
     }
 
     pub async fn proxy_providers(&self) -> Result<HashMap<String, ProxyProvider>, ApiError> {

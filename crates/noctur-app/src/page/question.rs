@@ -5,6 +5,8 @@ use iced::font::Weight;
 use iced::widget::{column, container, mouse_area, opaque, row, space, stack};
 use iced::{Color, Length};
 
+use noctur_core::deep_link::DeepLink;
+
 use super::{View, small};
 use crate::lang::fill;
 use crate::model::{Action, Model, Question};
@@ -30,14 +32,18 @@ pub fn question<'a>(m: &'a Model, question: &'a Question) -> View<'a> {
         }
         Question::Import { url, name } => {
             body = body.push(title(t.import_question));
+            // On one line, so that the end of a long name cannot stand below as a line of its own.
             if let Some(name) = name {
-                body = body
-                    .push(label(fill(t.import_name, &[name])).color(look.fg2).wrapped().width(Length::Fill));
+                body = body.push(label(fill(t.import_name, &[name])).color(look.fg2).width(Length::Fill));
             }
-            let server = noctur_core::deep_link::DeepLink::server(url);
+            // The server is shown whole: the end of its name tells whose it is.
+            let server = DeepLink::server(url);
             body = body
-                .push(label(fill(t.import_server, &[&server])).color(look.fg2).wrapped().width(Length::Fill))
-                .push(small(t.import_warning).color(look.slow).wrapped().width(Length::Fill));
+                .push(label(fill(t.import_server, &[&server])).color(look.fg2).wrapped().width(Length::Fill));
+            if DeepLink::is_unprotected(url) {
+                body = body.push(small(t.import_http).color(look.bad).wrapped().width(Length::Fill));
+            }
+            body = body.push(small(t.import_warning).color(look.slow).wrapped().width(Length::Fill));
             press(look, label(t.import).weight(Weight::Semibold))
                 .primary()
                 .on(crate::ui::glass::Under::Solid(look.menu))

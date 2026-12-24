@@ -2,6 +2,7 @@
 //! be laid side by side. No real server, address or account is in it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use noctur_core::address::AddressInfo;
 use noctur_core::api::{DelayResult, Group, Member, Proxy, Traffic};
@@ -51,7 +52,7 @@ fn server((name, kind, delay): (&str, &str, u32)) -> Proxy {
 }
 
 fn member(server: Proxy) -> Member {
-    Member { proxy: server, description: None, route_end: None }
+    Member { proxy: server.into(), description: None, route_end: None }
 }
 
 /// Home, connected.
@@ -69,7 +70,7 @@ pub fn home(dark: bool) -> Model {
                 all: Some(names.clone()),
                 ..Default::default()
             };
-            members.insert(0, Member { route_end: Some(server(SERVERS[0])), ..member(fastest) });
+            members.insert(0, Member { route_end: Some(server(SERVERS[0]).into()), ..member(fastest) });
             all.insert(0, FASTEST.into());
         }
         let proxy = Proxy {
@@ -80,7 +81,7 @@ pub fn home(dark: bool) -> Model {
             icon: name.into(),
             ..Default::default()
         };
-        m.groups.push(Group { proxy, test_url: None, members });
+        m.groups.push(Group { proxy: proxy.into(), test_url: None, members });
         m.pictures.insert(name.into(), raster(icon));
     }
 
@@ -223,11 +224,23 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
             m.toasts.push(crate::model::Toast { id: 0, message, problem: true });
         }
         "quit" => m.question = Some(crate::model::Question::Quit),
-        "import" => {
-            m.question = Some(crate::model::Question::Import {
-                url: "https://panel.example.com/api/sub/a-rather-long-token-that-does-not-fit".into(),
-                name: Some("My subscription".into()),
-            });
+        "import" | "import-http" | "import-long" => {
+            let (url, name) = match name {
+                "import-http" => ("http://panel.example.com/api/sub/token".into(), "My subscription".into()),
+                // The longest server and name a link can bring.
+                "import-long" => (
+                    format!(
+                        "https://panel.example.com.{}.example.net:8443/sub",
+                        ["a"; 3].map(|a| a.repeat(63)).join(".")
+                    ),
+                    format!("{}…", "Subscription ".repeat(8).trim_end()),
+                ),
+                _ => (
+                    "https://panel.example.com/api/sub/a-rather-long-token-that-does-not-fit".into(),
+                    "My subscription".into(),
+                ),
+            };
+            m.question = Some(crate::model::Question::Import { url, name: Some(name) });
         }
         "empty" | "profiles-empty" => {
             m.has_profiles = false;
@@ -296,7 +309,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
                     m.groups = (0..40)
                         .map(|i| {
                             let mut group = first.clone();
-                            group.proxy.name = format!("Group {i}");
+                            Arc::make_mut(&mut group.proxy).name = format!("Group {i}");
                             group
                         })
                         .collect();
@@ -312,21 +325,28 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
         // An automatic group with a server pinned, which marks it in amber.
         "groups-pinned" => {
             let group = &mut m.groups[0];
-            group.proxy.kind = "URLTest".into();
-            group.proxy.fixed = SERVERS[2].0.into();
-            group.proxy.now = SERVERS[2].0.into();
+            let proxy = Arc::make_mut(&mut group.proxy);
+            proxy.kind = "URLTest".into();
+            proxy.fixed = SERVERS[2].0.into();
+            proxy.now = SERVERS[2].0.into();
             m.open_groups.insert("Proxy".into());
         }
         "groups-settings" => m.group_settings = Some(crate::model::GroupFields::default()),
         "groups-direct" => m.mode = noctur_core::settings::core::Mode::Direct,
-        "core" => {
+        "core" | "core-system" => {
+            if name == "core-system" {
+                m.app.0.set("core", "system");
+                m.app.0.set("systemCorePath", "/opt/homebrew/bin/mihomo");
+                m.cores.found = vec!["/opt/homebrew/bin/mihomo".into()];
+            }
             m.cores.versions = Some(noctur_core::core::CoreVersions {
                 active: None,
                 downloaded: vec!["v1.19.30".into()],
                 built_in: Some("v1.19.35".into()),
             });
             m.cores.newest = Some(Ok("v1.19.36".into()));
-            m.cores.tun_rights = Some(true);
+            m.cores.tun_rights =
+                Some(noctur_core::platform::tun_rights::TunRights { in_use: true, other: false });
             m.cores.interfaces = vec!["en0".into(), "utun4".into()];
             m.core_fields.log_days = "7".into();
             m.core.0.set("external-controller", "127.0.0.1:9090");
@@ -481,6 +501,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
             }
             m.page = crate::model::Page::Profiles;
             m.editor = Some(EditorView {
+                opened: crate::model::Opened::next(),
                 purpose,
                 title: title.into(),
                 document: Some(document),
@@ -502,6 +523,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
             let rules = crate::rule_list::profile_rules(&profile);
             let items = crate::rule_list::load(&rules, &changes);
             let mut editor = crate::model::RuleEditor {
+                opened: crate::model::Opened::next(),
                 id: "default".into(),
                 items,
                 profile: rules,
@@ -553,6 +575,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
             m.page = crate::model::Page::Resources;
             let text = "payload:\n  - '+.doubleclick.net'\n  - '+.googlesyndication.com'\n  - '+.adservice.google.com'\n";
             m.editor = Some(crate::model::EditorView {
+                opened: crate::model::Opened::next(),
                 purpose: crate::model::Purpose::Provider(None),
                 title: "ads".into(),
                 document: Some(Document::new(text, Kind::Yaml, true)),
@@ -665,7 +688,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
     {
         m.page = crate::model::Page::Profiles;
     }
-    if name == "core" {
+    if name.starts_with("core") {
         m.page = crate::model::Page::Core;
     }
     if name == "attributions" {

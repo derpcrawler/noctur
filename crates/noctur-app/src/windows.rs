@@ -94,6 +94,15 @@ pub fn position(place: crate::place::Place) -> window::Position {
     window::Position::SpecificWith(|_, _| SPOT.lock().map_or(Point::ORIGIN, |spot| *spot))
 }
 
+/// First thing at start: with administrator rights, takes out of the environment what could make the programs the
+/// app starts load code of the user's other programs.
+pub fn clean_environment() {
+    if noctur_core::platform::elevate::is_administrator() {
+        // SAFETY: the app has started no thread yet.
+        unsafe { noctur_core::platform::environment::clean() };
+    }
+}
+
 /// The packaged app runs as administrator, which the TUN needs. First thing at start: with `--renew-tasks`,
 /// which the installer runs, it points the scheduled tasks at this install and ends (with
 /// `--start-at-login` it makes the login task too); without administrator
@@ -104,21 +113,25 @@ pub fn start_as_administrator() -> bool {
         return false;
     }
     use noctur_core::platform::relaunch::AFTER_PROCESS;
-    use noctur_core::platform::windows::Tasks;
+    use noctur_core::platform::windows::{RENEW_WITH_LOGIN, Tasks};
     let options = crate::this_build::options();
     let tasks = Tasks { locations: &options.locations, runner: &*options.runner };
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
         return false;
     };
-    let args: Vec<String> = std::env::args().skip(1).filter(|arg| !arg.starts_with(AFTER_PROCESS)).collect();
-    if args.iter().any(|arg| arg == "--renew-tasks") {
-        let at_login = args.iter().any(|arg| arg == "--start-at-login");
+    let (from_copy, args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|arg| arg.starts_with(AFTER_PROCESS));
+    let has = |name: &str| args.iter().any(|arg| arg == name);
+    if has(RENEW_WITH_LOGIN[0]) {
+        let at_login = has(RENEW_WITH_LOGIN[1]);
         if let Err(e) = runtime.block_on(tasks.renew(at_login)) {
+            // The installer shows it, and Start at Login fails with it.
             eprintln!("the scheduled tasks were not made: {e}");
+            std::process::exit(1);
         }
         return true;
     }
-    runtime.block_on(tasks.start_as_administrator(&args))
+    runtime.block_on(tasks.start_as_administrator(&args, !from_copy.is_empty()))
 }
 
 /// After the start of the packaged app: with administrator rights, the tasks run this install's launcher
@@ -127,7 +140,7 @@ pub async fn settle(noctur: std::sync::Arc<noctur_core::Noctur>) {
     if crate::this_build::DEVELOPMENT {
         return;
     }
-    if noctur.is_administrator().await
+    if noctur_core::platform::elevate::is_administrator()
         && let Err(e) = noctur.tasks().renew(false).await
     {
         eprintln!("the scheduled tasks were not renewed: {e}");
@@ -166,6 +179,47 @@ pub fn tray_icon_size() -> u32 {
     // SAFETY: no arguments.
     let dpi = unsafe { GetDpiForSystem() };
     (16 * dpi.max(96) / 96).max(16)
+}
+
+/// Whether the desktop's Explorer runs as the same account as this app. It does not when an administrator's
+/// password was given for a user without administrator rights; that user cannot read the app's own files.
+pub fn explorer_is_of_this_account() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    let mut process = 0;
+    // SAFETY: a window that is gone or null gives no process, and the number is written into `process`.
+    unsafe { GetWindowThreadProcessId(GetShellWindow(), &raw mut process) };
+    process != 0 && noctur_core::platform::protected::is_of_this_account(process)
+}
+
+/// Has the desktop's Explorer open a link, a file or a folder: Explorer runs with the user's ordinary rights, and
+/// so does what it starts. An error when there is no desktop to ask. For a thread of its own.
+pub fn ask_explorer(what: &str) -> ::windows::core::Result<()> {
+    use ::windows::Win32::System::Com::{
+        CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IDispatch,
+    };
+    use ::windows::Win32::System::Variant::VARIANT;
+    use ::windows::Win32::UI::Shell::{
+        CSIDL_DESKTOP, IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows,
+        IUnknown_QueryService, SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH,
+        ShellWindows,
+    };
+    use ::windows::core::{BSTR, Interface};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, SW_SHOWNORMAL};
+    let none = VARIANT::default();
+    // SAFETY: COM is set up for this thread, which ends with it, before the first object is asked for.
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        // What opens may come to the front, as if this app had started it.
+        AllowSetForegroundWindow(ASFW_ANY);
+        let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+        let place = VARIANT::from(CSIDL_DESKTOP as i32);
+        let desktop = windows.FindWindowSW(&place, &none, SWC_DESKTOP, &mut 0, SWFO_NEEDDISPATCH)?;
+        let browser: IShellBrowser = IUnknown_QueryService(&desktop, &SID_STopLevelBrowser)?;
+        let background: IDispatch = browser.QueryActiveShellView()?.GetItemObject(SVGIO_BACKGROUND)?;
+        let explorer = background.cast::<IShellFolderViewDual>()?.Application()?;
+        let show = VARIANT::from(SW_SHOWNORMAL);
+        explorer.cast::<IShellDispatch2>()?.ShellExecute(&BSTR::from(what), &none, &none, &none, &show)
+    }
 }
 
 /// Asks for a profile file in Windows's own panel, on a thread of its own as it waits for the answer,

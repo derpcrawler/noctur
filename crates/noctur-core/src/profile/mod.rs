@@ -9,12 +9,22 @@ pub(crate) mod updater;
 pub use device::Device;
 pub use headers::is_web_link;
 pub use store::NewSubscription;
+pub use subscription::capped;
 
 use crate::settings::app::strings;
 use crate::yaml::{Map, Node};
 
 pub fn is_valid(map: &Map) -> bool {
     map.get("items").is_some_and(|items| items.as_seq().is_some())
+}
+
+/// Whether `id` names files in Noctur's own folders. The list of profiles is a file any program of the user can
+/// write, and on Windows Noctur works as administrator with the paths made from its ids.
+fn is_id(id: &str) -> bool {
+    !id.starts_with('.')
+        && !id.ends_with(['.', ' '])
+        && !id.is_empty()
+        && !id.contains(|c: char| c.is_control() || matches!(c, '/' | '\\' | ':'))
 }
 
 /// What the subscription reports about its traffic and end, from the `subscription-userinfo` header.
@@ -88,7 +98,7 @@ impl ProfileItem {
         };
         let flag = |map: &mut Map, key: &str| map.remove(key).and_then(|node| node.as_bool());
         let number = |map: &mut Map, key: &str| map.remove(key).and_then(|node| node.as_i64());
-        let id = text(&mut map, "id")?;
+        let id = text(&mut map, "id").filter(|id| is_id(id))?;
         let remote = text(&mut map, "type").as_deref() == Some("remote");
         Some(ProfileItem {
             name: text(&mut map, "name").unwrap_or_else(|| id.clone()),
@@ -187,7 +197,7 @@ impl ProfileList {
         let current = other.remove("current").and_then(|node| strings(&Node::Seq(vec![node]))?.pop());
         let items = other.remove("items");
         let items = items.iter().flat_map(|n| n.as_seq()).flatten().filter_map(ProfileItem::read).collect();
-        ProfileList { current: current.filter(|id| !id.is_empty() && id != "null"), items, other }
+        ProfileList { current: current.filter(|id| is_id(id) && id != "null"), items, other }
     }
 
     pub fn write(&self) -> Map {
@@ -212,6 +222,23 @@ impl ProfileList {
 mod tests {
     use super::*;
     use crate::yaml::parse_map;
+
+    // Guards against a program without administrator rights choosing the folder in which Noctur and its core
+    // write as administrator, through an id that leads out of Noctur's folders.
+    #[test]
+    fn an_id_stays_in_noctur_s_folders() {
+        for id in
+            ["../x", "/etc", r"C:\Program Files\Noctur\resources", r"..\x", "C:x", "..", ".", "x.", "x "]
+        {
+            let mut item = Map::new();
+            item.set("id", id);
+            let mut map = Map::new();
+            map.set("current", id);
+            map.set("items", Node::Seq(vec![Node::Map(item)]));
+            let list = ProfileList::read(&map);
+            assert!(list.current.is_none() && list.items.is_empty(), "{id}: {list:?}");
+        }
+    }
 
     // Guards against a list written by 1.5 losing profiles or fields, and against an id made only of
     // digits or like a number (1e5) no longer matching its file.

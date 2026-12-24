@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn a_group_shows_its_server_and_the_delay() {
         let mut m = crate::sample::home(true);
-        m.groups[1].proxy.kind = "URLTest".into();
+        std::sync::Arc::make_mut(&mut m.groups[1].proxy).kind = "URLTest".into();
         m.connected = false;
         let menu = bar(&m, true);
         let Entry::Menu { note, entries, .. } = find(&menu, "Proxy") else { panic!() };

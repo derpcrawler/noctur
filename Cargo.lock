@@ -2498,6 +2498,7 @@ dependencies = [
  "tokio",
  "tray-icon",
  "unicode-segmentation",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
  "zbus",
 ]
@@ -2510,6 +2511,7 @@ dependencies = [
  "chrono",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "if-addrs",
  "libc",
  "percent-encoding",

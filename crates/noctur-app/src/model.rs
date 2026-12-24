@@ -7,6 +7,7 @@ use std::time::Instant;
 use iced::{Point, Size};
 use noctur_core::address::AddressInfo;
 use noctur_core::api::{Group, Member, Proxy, Traffic};
+use noctur_core::platform::tun_rights::TunRights;
 use noctur_core::profile::{ProfileItem, is_web_link};
 use noctur_core::settings::app::{AppSettings, Method};
 use noctur_core::settings::core::Mode;
@@ -269,7 +270,7 @@ pub struct Cores {
     /// Cores installed on the system, for "Use System Core".
     pub found: Vec<String>,
     /// None while it is being checked.
-    pub tun_rights: Option<bool>,
+    pub tun_rights: Option<TunRights>,
     pub interfaces: Vec<String>,
     pub ports: Vec<noctur_core::config::ports::Port>,
 }
@@ -705,9 +706,22 @@ pub enum Purpose {
     Bypass,
 }
 
+/// Tells the editors apart that were opened one after the other, so that a slow answer for one that is closed
+/// does not reach the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opened(u64);
+
+impl Opened {
+    pub fn next() -> Self {
+        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Opened(LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
 /// The editor over the page: a file, a provider, or a text of the System Proxy page.
 #[derive(Debug)]
 pub struct EditorView {
+    pub opened: Opened,
     pub purpose: Purpose,
     pub title: String,
     /// None while the text is read.
@@ -726,6 +740,7 @@ pub struct EditorView {
 /// The rule changes editor: 1.5's "Edit Rules".
 #[derive(Debug)]
 pub struct RuleEditor {
+    pub opened: Opened,
     pub id: String,
     pub items: Vec<crate::rule_list::Item>,
     /// The profile's rules, to show the changes typed as YAML.
@@ -1178,9 +1193,57 @@ impl Route<'_> {
     }
 }
 
+impl Model {
+    /// The open editor, when it is the one a message is for.
+    pub fn editor_of(&mut self, opened: Opened) -> Option<&mut EditorView> {
+        self.editor.as_mut().filter(|editor| editor.opened == opened)
+    }
+
+    /// Asks whether to add the subscription of a link, unless something is asked already: any web page can
+    /// open a link at any moment, also while the user is about to press a button of the first question. The
+    /// later link is dropped; one kept for afterwards would come up under the same press.
+    pub fn ask_to_import(&mut self, url: String, name: Option<String>) {
+        let asked = self.question.is_some()
+            || self.leaving.is_some()
+            || self.editor.as_ref().is_some_and(|editor| editor.asking)
+            || self.rule_editor.as_ref().is_some_and(|editor| editor.asking);
+        if !asked {
+            self.question = Some(Question::Import { url, name });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Guards against a web page that opens a second link while the user answers the first, so that the yes
+    // adds the second one's subscription.
+    #[test]
+    fn a_link_does_not_replace_a_question() {
+        let mut model = crate::sample::state("home", true).unwrap();
+        let ask = |model: &mut Model, url: &str| model.ask_to_import(url.into(), None);
+        ask(&mut model, "https://first.example/sub");
+        let first = model.question.clone();
+        assert!(first.is_some());
+        ask(&mut model, "https://second.example/sub");
+        assert_eq!(model.question, first);
+        model.question = None;
+        model.leaving = Some(Page::Home);
+        ask(&mut model, "https://second.example/sub");
+        assert_eq!(model.question, None);
+    }
+
+    // Guards against the text of one editor in another: closed while its file was read, with a profile opened
+    // since, whose Save would then write that text.
+    #[test]
+    fn an_answer_reaches_only_its_own_editor() {
+        let mut model = crate::sample::state("editor", true).unwrap();
+        let first = model.editor.as_ref().unwrap().opened;
+        assert!(model.editor_of(first).is_some());
+        model.editor = crate::sample::state("editor", true).unwrap().editor;
+        assert!(model.editor.is_some() && model.editor_of(first).is_none());
+    }
 
     fn named(name: &str, kind: &str) -> Proxy {
         Proxy { name: name.into(), kind: kind.into(), ..Default::default() }

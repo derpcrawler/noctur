@@ -68,13 +68,52 @@ pub fn lexical(path: &Path) -> PathBuf {
     out
 }
 
+/// Where the core finds `path`, which a profile names, from its work folder `work`. On Windows a path is whole
+/// only with its drive: the core puts "/ui/x" and "C:x" behind its work folder, where `join` leaves it.
+pub fn core_path(work: &Path, path: &Path) -> PathBuf {
+    if cfg!(windows) && !path.is_absolute() {
+        let text = path.to_string_lossy();
+        return lexical(Path::new(&format!(r"{}\{}", work.display(), text.trim_start_matches(['/', '\\']))));
+    }
+    lexical(&work.join(path))
+}
+
+/// Windows: "C:x", a place on a drive that depends on the program's own folder there. No file is named so on purpose.
+fn names_drive_only(path: &Path) -> bool {
+    cfg!(windows) && !path.is_absolute() && path.to_string_lossy().contains(':')
+}
+
 /// The config file Noctur writes for the core in its work folder `work`. `path` is relative to the work
-/// folder, as the core reads it. Letter case is ignored, as macOS and Windows ignore it.
+/// folder, as the core reads it. Letter case is ignored, as macOS and Windows ignore it. Windows has more names
+/// for a file ("config.yaml.", "config.yaml::$DATA", "CONFIG~1.YAM"), so there any such name counts.
 pub fn is_core_config(work: &Path, path: &Path) -> bool {
-    let full = lexical(&work.join(path));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if cfg!(windows) && (name.contains([':', '~']) || name.ends_with(['.', ' ']) || names_drive_only(path)) {
+        return true;
+    }
+    let full = core_path(work, path);
     let config = lexical(&work.join(CORE_CONFIG));
     full.to_string_lossy().to_lowercase() == config.to_string_lossy().to_lowercase()
 }
 
-/// The name of that file.
+/// Whether a file the core downloads may be saved at `path`, which is relative to the core's work folder `work`
+/// as the core reads it: in a folder of its own there, so that it cannot replace what the core and Noctur keep
+/// in the work folder itself (the config, the geo databases, the cache) or in the web panel's folder. The core
+/// decides about places outside the work folder.
+pub fn is_download_place(work: &Path, path: &Path) -> bool {
+    let folded = |path: &Path| -> Vec<String> {
+        lexical(path).components().map(|part| part.as_os_str().to_string_lossy().to_lowercase()).collect()
+    };
+    let (work, full) = (folded(work), folded(&core_path(work, path)));
+    let Some(inside) = full.strip_prefix(work.as_slice()) else { return !names_drive_only(path) };
+    // Windows has more names for a file, as in `is_core_config`.
+    let other_name =
+        |part: &String| cfg!(windows) && (part.contains([':', '~']) || part.ends_with(['.', ' ']));
+    inside.len() > 1 && !inside.iter().any(|part| part == WEB_PANEL || other_name(part))
+}
+
+/// The web panel's folder in the core's work folder.
+const WEB_PANEL: &str = "ui";
+
+/// The name of the core's config in its work folder.
 pub const CORE_CONFIG: &str = "config.yaml";

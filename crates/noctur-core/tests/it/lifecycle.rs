@@ -116,6 +116,25 @@ async fn a_chosen_core_that_is_gone_gives_way_to_the_built_in_one() {
     let noctur = fake.open().await;
     noctur.start_core().await.unwrap();
     assert!(noctur.app_settings().own_core());
+    // Forgotten, so that another one can be chosen.
+    assert_eq!(noctur.app_settings().system_core().filter(|path| !path.is_empty()), None);
+}
+
+// Guards against a core nobody was told of: one still starting when the next start came, and that one refused.
+#[tokio::test]
+async fn a_half_started_core_does_not_outlive_a_refused_start() {
+    let fake = Fake::new();
+    fake.script(json!({"announce": false}));
+    let noctur = fake.open().await;
+    let first = tokio::spawn({
+        let noctur = noctur.clone();
+        async move { noctur.start_core().await.map(drop) }
+    });
+    eventually("the first start", || !fake.started().is_empty()).await;
+    fake.script(json!({"check_code": 1, "check_output": "level=error msg=\"bad\"\n"}));
+    assert!(matches!(noctur.restart_core().await, Err(Error::ProfileRejected(_))));
+    assert_eq!(first.await.unwrap(), Err(Error::Overtaken));
+    assert_eq!((noctur.core_is_running(), fake.alive()), (false, 0));
 }
 
 // Guards against two cores at once, or a long stall, after quick restarts, also when the old core takes
@@ -215,7 +234,8 @@ async fn a_reload_is_announced_when_its_providers_have_started() {
     assert_eq!(announced(&mut events), 0);
 }
 
-// Guards against showing Connected while the core has no TUN and traffic goes out directly.
+// Guards against showing Connected while the core has no TUN and traffic goes out directly, and against ports
+// that stay open while Noctur shows Disconnected.
 #[tokio::test]
 async fn a_tun_that_does_not_start_is_switched_off() {
     let fake = Fake::new();
@@ -229,7 +249,10 @@ async fn a_tun_that_does_not_start_is_switched_off() {
     ready.await.unwrap().unwrap();
     let problem = next_event(&mut events, off).await;
     assert_eq!(problem, TunProblem::Failed("configure tun interface: device or resource busy".into()));
-    assert_eq!(fake.reloads(), 1, "the config is applied once more before the TUN is given up");
+    // Once more before the TUN is given up, and once without it.
+    assert_eq!(fake.reloads(), 2);
+    let config = std::fs::read_to_string(fake.data().join("work/config.yaml")).unwrap();
+    assert!(!config.contains("mixed-port"), "{config}");
     assert!(!noctur.core_settings().tun());
     assert_eq!(noctur.connected_since(), None);
 }
@@ -247,6 +270,28 @@ async fn a_tun_that_starts_on_the_second_try_stays() {
     fake.answers(answer(true));
     ready.await.unwrap().unwrap();
     assert!(noctur.core_settings().tun());
+}
+
+// Guards against a proxy open to the network without the password the user has just typed, and against a reload
+// for every key of it.
+#[tokio::test]
+async fn a_typed_password_reaches_the_running_core() {
+    let fake = Fake::new();
+    let noctur = fake.open().await;
+    noctur.start_core().await.unwrap().await.unwrap().unwrap();
+    let typed = ["u", "u:", "u:p"].map(|text| {
+        let noctur = noctur.clone();
+        async move {
+            let patch = parse_map(&format!("authentication: ['{text}']")).unwrap();
+            noctur.change_core_settings(&patch).await.unwrap();
+            noctur.reload_after_typing().await
+        }
+    });
+    let [first, second, last] = typed.map(tokio::spawn);
+    for call in [first, second, last] {
+        call.await.unwrap().unwrap();
+    }
+    assert_eq!(fake.reloads(), 1);
 }
 
 // Guards against a check of an earlier reload applying its config again, or switching the TUN off, after
@@ -307,9 +352,61 @@ async fn a_tun_the_core_may_not_create_is_reported_once() {
     assert!(noctur.core_settings().tun());
     noctur.restart_core().await.unwrap();
     assert_eq!(next_event(&mut events, off).await, TunProblem::NotPermitted);
+    assert_eq!(fake.reloads(), 1, "the config without the TUN closes the ports");
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!seen(&mut events).iter().any(|e| off(e).is_some()));
     assert!(!noctur.core_settings().tun());
+}
+
+// Guards against a server that switches the TUN off, so that the traffic goes out without it: the core repeats
+// what a provider's server sent in its log. Then against the same when the core has a TUN all the same.
+#[tokio::test]
+async fn text_of_a_server_in_the_log_does_not_switch_the_tun_off() {
+    let fake = Fake::new();
+    fake.write_data("mihomo.yaml", WITH_TUN);
+    fake.write_data(
+        "profiles/default.yaml",
+        "rule-providers: {ads: {type: http}}\nproxy-providers: {sub: {type: http}}\n",
+    );
+    fake.answers(json!({"GET /configs": {"body": {"tun": {"enable": true}}}}));
+    let hostile = "Start TUN listening error: configure tun interface: operation not permitted";
+    let repeated = [
+        format!("level=error msg=\"initial proxy provider sub error: unsupport proxy type: {hostile}\""),
+        format!(
+            "level=error msg=\"initial proxy provider sub error: \\\" level=error msg=\\\"{hostile}\\\"\""
+        ),
+        format!("level=warning msg=\"{hostile}\""),
+    ];
+    fake.script(json!({"after": repeated}));
+    let noctur = fake.open().await;
+    let mut events = noctur.events();
+    let ready = noctur.start_core().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    fake.say("level=info msg=\"Start initial provider sub\"\nlevel=info msg=\"Start initial provider ads\"");
+    ready.await.unwrap().unwrap();
+    assert!(noctur.core_settings().tun());
+
+    fake.script(json!({"after": [DENIED]}));
+    noctur.restart_core().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(noctur.core_settings().tun());
+    assert!(!seen(&mut events).iter().any(|e| off(e).is_some()));
+}
+
+// Guards against a line without end that fills the memory and the disk, and against its rest being read as
+// a line of the core's own.
+#[tokio::test]
+async fn a_long_line_is_cut_and_the_next_one_is_read() {
+    let fake = Fake::new();
+    let long = format!("level=info msg=\"{} RESTful API unix listening at: x\"", "x".repeat(300_000));
+    fake.script(json!({"before": [long], "announce": false, "after": [
+        "level=error msg=\"External controller unix listen error: x\""
+    ]}));
+    let noctur = fake.open().await;
+    assert!(matches!(noctur.start_core().await.map(drop), Err(Error::CoreNotListening(_))));
+    let log = std::fs::read_dir(fake.data().join("logs")).unwrap().next().unwrap().unwrap().path();
+    let log = std::fs::read_to_string(log).unwrap();
+    assert!(log.len() < 20_000 && log.contains("\nlevel=error msg=\"External controller"), "{}", log.len());
 }
 
 // Guards against a core that outlives the app: one that ignores the stop, one that is still starting, and
@@ -349,11 +446,35 @@ async fn a_restart_does_not_start_a_core_behind_a_shutdown() {
     assert_eq!((fake.started().len(), fake.alive()), (1, 0));
 }
 
+// Guards against a program that is no core keeping Noctur from opening: it answers, or never does, at the place
+// of 1.5's socket, which on a Mac any program can take.
+#[tokio::test]
+async fn only_a_core_at_the_older_versions_place_counts() {
+    let fake = Fake::new();
+    let mut options = fake.options();
+    options.older_endpoints = ["answers.sock", "silent.sock"].map(|name| fake.path().join(name)).into();
+    let answers = tokio::net::UnixListener::bind(&options.older_endpoints[0]).unwrap();
+    let _silent = tokio::net::UnixListener::bind(&options.older_endpoints[1]).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut connection, _) = answers.accept().await.unwrap();
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 15\r\n\r\n{\"version\":\"1\"}";
+            let _ = tokio::io::AsyncReadExt::read(&mut connection, &mut [0; 1024]).await;
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut connection, answer).await;
+        }
+    });
+    let opened = tokio::time::timeout(Duration::from_secs(5), Noctur::open(options)).await;
+    assert_eq!(opened.expect("Noctur waits for the silent program").map(drop), Ok(()));
+}
+
 // Guards against a second core next to one that a killed Noctur left behind, and against writing the
 // settings while 1.5 uses them.
 #[tokio::test]
 async fn cores_of_other_runs_are_noticed() {
     let fake = Fake::new();
+    // A program of its own instead of a link: the system tells a program's real name.
+    std::fs::remove_file(fake.program()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_fake-core"), fake.program()).unwrap();
     let (mut older, older_socket) = fake.start().await;
     let mut options = fake.options();
     options.older_endpoints = vec![older_socket];

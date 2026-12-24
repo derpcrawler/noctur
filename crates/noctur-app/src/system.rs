@@ -27,6 +27,8 @@ pub enum Told {
     Shortcut(u32),
     /// The answer of the panel that asks for a file; none when it was cancelled.
     FileChosen(Option<std::path::PathBuf>),
+    /// Why a link, a file or a folder was not opened.
+    NotOpened(String),
     /// Windows: the apps' theme changed, dark or not.
     #[cfg_attr(not(windows), allow(dead_code))]
     AppsDark(bool),
@@ -80,18 +82,30 @@ pub fn choose_file(title: &str) {
     }
 }
 
+/// On a thread of its own: Explorer can take its time, and the program is waited for, so that no dead process
+/// stays behind.
 fn open(what: &str) {
-    let started = if cfg!(windows) {
-        std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", what]).spawn()
-    } else if cfg!(target_os = "linux") {
-        std::process::Command::new("xdg-open").arg(what).spawn()
-    } else {
-        std::process::Command::new("/usr/bin/open").arg(what).spawn()
-    };
-    if let Ok(mut child) = started {
-        // Waited for, so that no dead process stays behind.
-        std::thread::spawn(move || child.wait());
-    }
+    let what = what.to_owned();
+    std::thread::spawn(move || {
+        // The app runs as administrator, and what opens a link or a file is any program of the user's choice.
+        #[cfg(windows)]
+        if noctur_core::platform::elevate::is_administrator()
+            && (what.contains("://") || crate::windows::explorer_is_of_this_account())
+            && crate::windows::ask_explorer(&what).is_ok()
+        {
+            return;
+        }
+        let (program, first) = if cfg!(windows) {
+            ("rundll32.exe", Some("url.dll,FileProtocolHandler"))
+        } else if cfg!(target_os = "linux") {
+            ("xdg-open", None)
+        } else {
+            ("/usr/bin/open", None)
+        };
+        if let Err(e) = std::process::Command::new(program).args(first).arg(what).status() {
+            tell(Told::NotOpened(format!("{program} could not be started: {e}")));
+        }
+    });
 }
 
 /// The user's first language, such as "ru-RU".

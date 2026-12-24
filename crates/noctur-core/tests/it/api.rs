@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use noctur_core::api::{ApiError, CoreApi, Stream, Streams, groups};
+use noctur_core::api::{ApiError, CoreApi, ProxyProvider, Stream, Streams, groups};
 use noctur_core::cache::DelayCache;
 use noctur_core::config::LogLevel;
 use noctur_core::settings::core::Mode;
@@ -131,4 +131,17 @@ async fn choosing_a_server_moves_the_connections_of_its_group() {
     noctur.change_app_settings(&parse_map("autoCloseConnection: false").unwrap()).unwrap();
     noctur.select_proxy("Main", "DE").await.unwrap();
     assert_eq!(closed().len(), closed_now);
+}
+
+// Guards against a provider whose server names more traffic than a number holds: upload and download
+// together overflow on the Resources page.
+#[test]
+fn impossible_traffic_of_a_provider_is_ignored() {
+    let provider: ProxyProvider = serde_json::from_value(json!({
+        "name": "sub",
+        "subscriptionInfo": {"Upload": i64::MAX, "Download": i64::MAX, "Total": 5, "Expire": null}
+    }))
+    .unwrap();
+    let traffic = provider.traffic.unwrap();
+    assert_eq!((traffic.upload.checked_add(traffic.download), traffic.total), (Some(0), 5));
 }

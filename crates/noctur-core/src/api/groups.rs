@@ -1,6 +1,7 @@
 //! The groups Home and Proxy Groups show, with their members.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use super::client::{ApiError, CoreApi};
 use super::types::Proxy;
@@ -12,10 +13,14 @@ const GLOBAL: &str = "GLOBAL";
 
 /// Above this many providers, one request for all of them is cheaper than one for each.
 const SINGLE_PROVIDER_REQUESTS: usize = 8;
+/// The members of all groups together, 32 bytes each. A subscription can put all its servers into every
+/// group with one line, so their number is the product of the two; groups past this have fewer or none.
+const MAX_MEMBERS: usize = 1_000_000;
 
+/// A server or group is kept once, however many groups it is in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
-    pub proxy: Proxy,
+    pub proxy: Arc<Proxy>,
     /// The address the profile tests this group with.
     pub test_url: Option<String>,
     pub members: Vec<Member>,
@@ -23,12 +28,12 @@ pub struct Group {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Member {
-    pub proxy: Proxy,
+    pub proxy: Arc<Proxy>,
     /// The `serverDescription` of the profile.
-    pub description: Option<String>,
+    pub description: Option<Arc<str>>,
     /// For a member that is a group: the server its route ends on. Such a group is often hidden, so this
     /// is the only place the server appears.
-    pub route_end: Option<Proxy>,
+    pub route_end: Option<Arc<Proxy>>,
 }
 
 impl Member {
@@ -43,7 +48,7 @@ impl Member {
             Some((milliseconds(&result.time).unwrap_or(0), result.delay))
         };
         let own = last(&self.proxy);
-        let end = self.route_end.as_ref().and_then(last);
+        let end = self.route_end.as_deref().and_then(last);
         match (own, end) {
             (Some(own), Some(end)) if end.0 > own.0 => Some(end.1),
             (own, end) => own.or(end).map(|(_, delay)| delay),
@@ -71,10 +76,11 @@ pub async fn groups(
     }
     let mut proxies = api.proxies().await?.proxies;
     delays.fill(proxies.values_mut());
+    let proxies = shared(proxies);
 
     let declared: Vec<&Map> = maps(config, "proxy-groups").collect();
     let url_of = |group: Option<&Map>| group.and_then(|g| g.str("url")).map(str::to_owned);
-    let mut shown: Vec<(Proxy, Option<String>, Vec<String>)> = Vec::new();
+    let mut shown: Vec<Shown> = Vec::new();
     if mode == Mode::Global
         && let Some(global) = proxies.get(GLOBAL).filter(|p| p.is_group() && !p.hidden)
     {
@@ -91,27 +97,44 @@ pub async fn groups(
 
     let mut from_providers = provider_proxies(api, &shown, &proxies).await;
     delays.fill(from_providers.values_mut());
+    let from_providers = shared(from_providers);
     let find = |name: &str| proxies.get(name).or_else(|| from_providers.get(name));
 
-    let descriptions: HashMap<&str, &str> = maps(config, "proxies")
-        .filter_map(|proxy| Some((proxy.str("name")?, proxy.str("serverDescription")?)))
+    let descriptions: HashMap<&str, Arc<str>> = maps(config, "proxies")
+        .filter_map(|proxy| Some((proxy.str("name")?, proxy.str("serverDescription")?.into())))
         .collect();
-    let member = |name: &String| {
-        let proxy = find(name)?.clone();
+    Ok(with_members(&shown, find, &descriptions))
+}
+
+/// A group to show, with its test address and the providers it uses.
+type Shown = (Arc<Proxy>, Option<String>, Vec<String>);
+
+fn with_members<'a>(
+    shown: &[Shown],
+    find: impl Fn(&str) -> Option<&'a Arc<Proxy>> + Copy,
+    descriptions: &HashMap<&str, Arc<str>>,
+) -> Vec<Group> {
+    let mut ends = HashMap::new();
+    let mut member = |name: &String| {
+        let proxy = find(name)?;
+        let end = || if proxy.is_group() { route_end(proxy, find).cloned() } else { None };
         Some(Member {
-            description: descriptions.get(proxy.name.as_str()).map(|text| (*text).to_owned()),
-            route_end: if proxy.is_group() { route_end(&proxy, find).cloned() } else { None },
-            proxy,
+            description: descriptions.get(proxy.name.as_str()).cloned(),
+            route_end: ends.entry(proxy.name.as_str()).or_insert_with(end).clone(),
+            proxy: proxy.clone(),
         })
     };
-    Ok(shown
-        .iter()
-        .map(|(proxy, test_url, _)| Group {
-            proxy: proxy.clone(),
-            test_url: test_url.clone(),
-            members: proxy.all.iter().flatten().filter_map(member).collect(),
-        })
-        .collect())
+    let mut left = MAX_MEMBERS;
+    let group = |(proxy, test_url, _): &Shown| {
+        let members: Vec<_> = proxy.all.iter().flatten().filter_map(&mut member).take(left).collect();
+        left -= members.len();
+        Group { proxy: proxy.clone(), test_url: test_url.clone(), members }
+    };
+    shown.iter().map(group).collect()
+}
+
+fn shared(proxies: HashMap<String, Proxy>) -> HashMap<String, Arc<Proxy>> {
+    proxies.into_iter().map(|(name, proxy)| (name, Arc::new(proxy))).collect()
 }
 
 fn maps<'a>(config: &'a Map, key: &str) -> impl Iterator<Item = &'a Map> {
@@ -121,8 +144,8 @@ fn maps<'a>(config: &'a Map, key: &str) -> impl Iterator<Item = &'a Map> {
 /// Servers of providers, which the core does not list with the others.
 async fn provider_proxies(
     api: &CoreApi,
-    shown: &[(Proxy, Option<String>, Vec<String>)],
-    known: &HashMap<String, Proxy>,
+    shown: &[Shown],
+    known: &HashMap<String, Arc<Proxy>>,
 ) -> HashMap<String, Proxy> {
     let mut missing = HashSet::new();
     let mut providers = HashSet::new();
@@ -148,18 +171,18 @@ async fn provider_proxies(
 
 /// Follows the selections from a group through nested groups to a server. None when a selection is not
 /// known or the groups select each other in a circle.
-fn route_end<'a>(group: &Proxy, find: impl Fn(&str) -> Option<&'a Proxy>) -> Option<&'a Proxy> {
-    let mut seen = HashSet::from([group.name.clone()]);
-    let mut name = group.now.clone();
+fn route_end<'a>(group: &'a Proxy, find: impl Fn(&str) -> Option<&'a Arc<Proxy>>) -> Option<&'a Arc<Proxy>> {
+    let mut seen = HashSet::from([group.name.as_str()]);
+    let mut name = group.now.as_str();
     loop {
-        let next = find(&name)?;
+        let next = find(name)?;
         if !next.is_group() {
             return Some(next);
         }
-        if !seen.insert(next.name.clone()) {
+        if !seen.insert(&next.name) {
             return None;
         }
-        name = next.now.clone();
+        name = &next.now;
     }
 }
 
@@ -187,11 +210,25 @@ mod tests {
             group("A", "B"),
             group("B", "A"),
             group("Lost", "Gone"),
-        ];
+        ]
+        .map(Arc::new);
         let find = |name: &str| table.iter().find(|p| p.name == name);
         assert_eq!(route_end(&table[0], find).unwrap().name, "Paris");
         assert!(route_end(&table[3], find).is_none());
         assert!(route_end(&table[5], find).is_none());
+    }
+
+    // Guards against a few hundred kilobytes of groups that each hold every server filling the memory: a
+    // server is there once, and the members of all groups have a limit.
+    #[test]
+    fn many_groups_with_many_servers_stay_small() {
+        let paris = Arc::new(server("Paris", "Vless", "", 1));
+        let big = Proxy { all: Some(vec!["Paris".into(); 10_000]), ..group("G", "Paris") };
+        let shown = vec![(Arc::new(big), None, Vec::new()); 101];
+        let groups = with_members(&shown, |_| Some(&paris), &HashMap::new());
+        assert_eq!(groups[99].members.len(), 10_000);
+        assert!(groups[100].members.is_empty());
+        assert!(Arc::ptr_eq(&groups[0].members[0].proxy, &groups[99].members[0].proxy));
     }
 
     // Guards against a member group showing no delay after a reload, or an old one next to a newer, and
@@ -203,7 +240,7 @@ mod tests {
             let mut proxy = group("G", "S");
             proxy.history =
                 own.map(|(time, delay)| DelayResult { time: time.into(), delay }).into_iter().collect();
-            Member { proxy, description: None, route_end: end }
+            Member { proxy: proxy.into(), description: None, route_end: end.map(Arc::new) }
         };
         let end = |time: &str| Some(server("S", "Vless", time, 52));
         assert_eq!(member(None, end(ten)).delay(), Some(52));

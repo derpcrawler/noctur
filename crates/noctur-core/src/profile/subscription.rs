@@ -118,7 +118,7 @@ async fn ask(request: &Request<'_>, agent: &str) -> Result<Answer, Error> {
 }
 
 /// The body of `answer`, as it arrives and after unpacking; `Err(None)` once it passes `max` bytes.
-async fn capped(mut answer: reqwest::Response, max: usize) -> Result<Vec<u8>, Option<reqwest::Error>> {
+pub async fn capped(mut answer: reqwest::Response, max: usize) -> Result<Vec<u8>, Option<reqwest::Error>> {
     if answer.content_length().is_some_and(|length| length > max as u64) {
         return Err(None);
     }

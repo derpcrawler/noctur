@@ -159,6 +159,7 @@ impl<'a> Label<'a> {
         self
     }
 
+    /// Several lines, broken between words, and within a word that is longer than a line.
     pub fn wrapped(mut self) -> Self {
         self.wrapped = true;
         self
@@ -212,7 +213,7 @@ impl<'a> Label<'a> {
             align_x: self.align,
             align_y: alignment::Vertical::Top,
             shaping: text::Shaping::Advanced,
-            wrapping: if self.wrapped { text::Wrapping::Word } else { text::Wrapping::None },
+            wrapping: if self.wrapped { text::Wrapping::WordOrGlyph } else { text::Wrapping::None },
         })
     }
 
@@ -495,5 +496,15 @@ mod tests {
         let whole = name.fitted(1000.0).min_width();
         let cut = name.fitted(whole / 2.0).min_width();
         assert!(cut <= whole / 2.0 && cut > whole / 3.0, "{cut} of {whole}");
+    }
+
+    // Guards against the end of a server's long name running off the question that asks whether to trust it.
+    #[test]
+    fn a_word_longer_than_the_line_goes_on_below() {
+        let mut fonts = iced::advanced::graphics::text::font_system().write().unwrap();
+        FONTS.iter().for_each(|file| fonts.load_font(Cow::Borrowed(file)));
+        drop(fonts);
+        let server = label(format!("Server: panel.{}.example", "a".repeat(200))).wrapped().fitted(376.0);
+        assert!(server.min_width() <= 376.0, "{}", server.min_width());
     }
 }

@@ -4,8 +4,11 @@
 
 use std::path::PathBuf;
 
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
+
 use super::elevate::{declined_is_cancelled, is_administrator, powershell, powershell_string};
 use super::relaunch::after_this_process;
+use crate::deep_link::DeepLink;
 use crate::error::Error;
 use crate::noctur::Noctur;
 use crate::paths::Locations;
@@ -73,14 +76,18 @@ fn task_xml(launcher: &str, app: &str, arguments: &str, trigger: Trigger) -> Str
     )
 }
 
-/// The PowerShell command that starts the app as administrator. The new copy gets only the number of this
-/// process, to wait for its exit (`platform::relaunch`): PowerShell joins the arguments with spaces, so the text of a link or a
-/// path would arrive in pieces, some of them read as switches. The command fails when the user declines.
-fn elevated_start(app: &str, argument: &str) -> String {
-    let argument = powershell_string(argument);
+/// The PowerShell command that starts the app as administrator. The new copy gets the number of this process,
+/// to wait for its exit (`platform::relaunch`), and the link this one was opened with, as through the task;
+/// nothing else. The command fails when the user declines.
+fn elevated_start(app: &str, after: &str, link: Option<&str>) -> String {
+    // PowerShell joins the arguments with spaces, so a link with a space or a quote would arrive in pieces, some of
+    // them read as switches, and it takes the curly quotes for its own. A link means the same with these encoded.
+    const APART: &AsciiSet = &CONTROLS.add(b' ').add(b'"').add(b'\'');
+    let link = link.map(|link| format!(" {}", utf8_percent_encode(link, APART))).unwrap_or_default();
     declined_is_cancelled(&format!(
-        "Start-Process -FilePath {} -ArgumentList {argument} -Verb RunAs -ErrorAction Stop",
-        powershell_string(app)
+        "Start-Process -FilePath {} -ArgumentList {} -Verb RunAs -ErrorAction Stop",
+        powershell_string(app),
+        powershell_string(&format!("{after}{link}"))
     ))
 }
 
@@ -95,14 +102,11 @@ pub struct Tasks<'a> {
 /// so no program of the user can put another one in its place for the task to run.
 pub const LAUNCHER: &str = "noctur-run.exe";
 
-impl Tasks<'_> {
-    /// Where the tasks' descriptions and the file of the app's arguments are written: the data folder.
-    fn task_folder(&self) -> Result<PathBuf, Error> {
-        let folder = self.locations.tasks.clone();
-        std::fs::create_dir_all(&folder)?;
-        Ok(folder)
-    }
+/// The arguments with which the app makes its tasks and ends, as administrator; the second one adds the task
+/// that starts it at login. The installer passes them too.
+pub const RENEW_WITH_LOGIN: [&str; 2] = ["--renew-tasks", "--start-at-login"];
 
+impl Tasks<'_> {
     /// The scheduled task that opens the app as administrator.
     fn run_task(&self) -> String {
         format!("{}-run", self.locations.name)
@@ -112,12 +116,28 @@ impl Tasks<'_> {
         self.locations.executable.with_file_name(LAUNCHER)
     }
 
+    /// The file of the app's arguments, in the data folder, as a copy without administrator rights writes it.
+    /// The launcher passes on only what needs none (`crates/noctur-run`).
     fn argument_file(&self) -> Result<PathBuf, Error> {
-        Ok(self.task_folder()?.join("param.txt"))
+        std::fs::create_dir_all(&self.locations.tasks)?;
+        // Another name than 1.5's, whose launcher would pass on every line of it.
+        Ok(self.locations.tasks.join("arguments.txt"))
     }
 
-    /// Writes a task's description for `schtasks`, which reads UTF-16.
-    pub(super) fn write_task(&self, name: &str, trigger: Trigger) -> Result<PathBuf, Error> {
+    /// Creates a task, or makes it new. Works only as administrator. `schtasks` reads the description from a
+    /// file, in UTF-16; it lies in the install folder, where no program of the user can change what is to run
+    /// as administrator. Its name is this process's own: the installer and the app can make the same task at once.
+    async fn create_task(&self, name: &str, trigger: Trigger) -> Result<(), Error> {
+        let file = self.locations.executable.with_file_name(format!("{name}-{}.xml", std::process::id()));
+        std::fs::write(&file, self.describe(trigger)?)?;
+        let args = ["/create", "/tn", name, "/xml", &file.to_string_lossy(), "/f"];
+        let created = self.runner.read(Command::new("schtasks.exe", args)).await;
+        let _ = std::fs::remove_file(&file);
+        created?;
+        Ok(())
+    }
+
+    fn describe(&self, trigger: Trigger) -> Result<Vec<u8>, Error> {
         let app = &self.locations.executable;
         let arguments = self.argument_file()?;
         let xml = task_xml(
@@ -126,20 +146,7 @@ impl Tasks<'_> {
             &arguments.to_string_lossy(),
             trigger,
         );
-        let bytes: Vec<u8> = format!("\u{feff}{xml}").encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let file = self.task_folder()?.join(format!("{name}.xml"));
-        std::fs::write(&file, bytes)?;
-        Ok(file)
-    }
-
-    /// Creates the task that opens the app as administrator without asking, or makes it new. Works only as
-    /// administrator.
-    pub async fn create_run_task(&self) -> Result<(), Error> {
-        let name = self.run_task();
-        let file = self.write_task(&name, Trigger::Never)?;
-        let args = ["/create", "/tn", &name, "/xml", &file.to_string_lossy(), "/f"];
-        self.runner.read(Command::new("schtasks.exe", args)).await?;
-        Ok(())
+        Ok(format!("\u{feff}{xml}").encode_utf16().flat_map(u16::to_le_bytes).collect())
     }
 
     pub async fn has_run_task(&self) -> bool {
@@ -156,12 +163,10 @@ impl Tasks<'_> {
     /// With `at_login`, the task that starts the app at login is made even when there is none: the
     /// installer asks for it when 1.5, whose uninstaller deletes its tasks, started at login.
     pub async fn renew(&self, at_login: bool) -> Result<(), Error> {
-        self.create_run_task().await?;
+        self.create_task(&self.run_task(), Trigger::Never).await?;
         let name = &self.locations.name;
         if at_login || self.runner.read(Command::new("schtasks.exe", ["/query", "/tn", name])).await.is_ok() {
-            let file = self.write_task(name, Trigger::Login)?;
-            let args = ["/create", "/tn", name, "/xml", &file.to_string_lossy(), "/f"];
-            self.runner.read(Command::new("schtasks.exe", args)).await?;
+            self.create_task(name, Trigger::Login).await?;
         }
         Ok(())
     }
@@ -170,7 +175,11 @@ impl Tasks<'_> {
     /// passes the arguments on from a file, one a line; the new copy waits for this one to exit. The
     /// caller exits after an Ok.
     pub async fn open_through_run_task(&self, args: &[String]) -> Result<(), Error> {
-        let lines: Vec<String> = std::iter::once(after_this_process()).chain(args.iter().cloned()).collect();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        // The launcher takes them for a minute only (`crates/noctur-run`).
+        let asked = format!("--noctur-asked={}", now.as_secs());
+        let lines: Vec<String> =
+            [asked, after_this_process()].into_iter().chain(args.iter().cloned()).collect();
         std::fs::write(self.argument_file()?, lines.join("\n"))?;
         self.runner.read(Command::new("schtasks.exe", ["/run", "/tn", &self.run_task()])).await?;
         Ok(())
@@ -178,22 +187,23 @@ impl Tasks<'_> {
 
     /// "Restart as administrator". The system asks the user; after an Ok the caller quits and the new copy
     /// waits for that. Declining leaves this copy running and gives `Error::Declined`.
-    pub async fn open_as_administrator(&self) -> Result<(), Error> {
+    pub async fn open_as_administrator(&self, link: Option<&str>) -> Result<(), Error> {
         let app = self.locations.executable.to_string_lossy().into_owned();
-        powershell(self.runner, &elevated_start(&app, &after_this_process())).await
+        powershell(self.runner, &elevated_start(&app, &after_this_process(), link)).await
     }
 
     /// Before the library opens: a copy without administrator rights opens one that has them, through the
     /// task, or else after the system's question. True when it did, and the caller exits; false to go on,
-    /// with the rights or after the user declined.
-    pub async fn start_as_administrator(&self, args: &[String]) -> bool {
-        if is_administrator(self.runner).await {
+    /// with the rights or after the user declined. `opened_by_a_copy` says that another copy opened this one
+    /// for that already: it goes on with what it has, since trying again would never end.
+    pub async fn start_as_administrator(&self, args: &[String], opened_by_a_copy: bool) -> bool {
+        if opened_by_a_copy || is_administrator() {
             return false;
         }
         if self.has_run_task().await && self.open_through_run_task(args).await.is_ok() {
             return true;
         }
-        self.open_as_administrator().await.is_ok()
+        self.open_as_administrator(DeepLink::among(args.iter().cloned()).as_deref()).await.is_ok()
     }
 }
 
@@ -202,14 +212,9 @@ impl Noctur {
         Tasks { locations: self.paths.locations(), runner: &*self.runner }
     }
 
-    #[cfg_attr(target_os = "linux", expect(dead_code))]
-    pub(super) fn write_task(&self, name: &str, trigger: Trigger) -> Result<PathBuf, Error> {
-        self.tasks().write_task(name, trigger)
-    }
-
     /// "Restart as administrator", from the window.
     pub async fn open_as_administrator(&self) -> Result<(), Error> {
-        self.tasks().open_as_administrator().await
+        self.tasks().open_as_administrator(None).await
     }
 
     /// Lets the app and its cores through the firewall: the built-in core and every downloaded one, so a
@@ -284,8 +289,8 @@ mod tests {
             tasks: data.join("tasks"),
         };
         let tasks = Tasks { locations: &locations, runner: &crate::run::SystemRunner };
-        let file = tasks.write_task("noctur-run", Trigger::Never).unwrap();
-        let words: Vec<u16> = std::fs::read(&file)
+        let words: Vec<u16> = tasks
+            .describe(Trigger::Never)
             .unwrap()
             .chunks(2)
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
@@ -293,7 +298,7 @@ mod tests {
         let xml = String::from_utf16(&words).unwrap();
         let _ = std::fs::remove_dir_all(&data);
         assert!(xml.contains("<Command>\"C:/Program Files/Noctur/noctur-run.exe\"</Command>"), "{xml}");
-        assert!(xml.contains("param.txt\"</Arguments>"), "{xml}");
+        assert!(xml.contains("arguments.txt\"</Arguments>"), "{xml}");
     }
 
     // Guards against a downloaded core that the firewall blocks, and against a rule that fails without a word.
@@ -326,16 +331,25 @@ mod tests {
         assert!(!script.contains("$ErrorActionPreference"), "{script}");
     }
 
-    // Guards against a path that breaks the task's description, and against a link or path of the old copy
-    // reaching the one that runs as administrator.
+    // Guards against a path that breaks the task's description, and against a link that is lost when there is no
+    // task, or gives the copy that runs as administrator arguments of its own or PowerShell a command.
     #[test]
     fn commands_hold_only_what_they_should() {
         let xml = task_xml(r"C:\Users\A & B\noctur-run.exe", r"C:\Noctur.exe", r"C:\p.txt", Trigger::Login);
         assert!(xml.contains(r#"<Command>"C:\Users\A &amp; B\noctur-run.exe"</Command>"#), "{xml}");
         assert!(xml.contains("<LogonTrigger>"));
-        let script = elevated_start(r"C:\It's\Noctur.exe", "--noctur-after-pid=42");
+        let script = elevated_start(r"C:\It's\Noctur.exe", "--noctur-after-pid=42", None);
         let start = r"Start-Process -FilePath 'C:\It''s\Noctur.exe' -ArgumentList '--noctur-after-pid=42' -Verb RunAs -ErrorAction Stop";
         assert!(script.starts_with(&format!("try {{ {start} }} catch")), "{script}");
+        assert!(
+            elevated_start("C:\\O\u{2019}Brien\\Noctur.exe", "x", None)
+                .contains("'C:\\O\u{2019}\u{2019}Brien\\")
+        );
+        let link =
+            "noctur://install-config?url=https://a.example/s?t=1%2B2&name=A --renew-tasks\u{2019}; calc '\"";
+        let script = elevated_start("Noctur.exe", "--noctur-after-pid=42", Some(link));
+        let passed = "'--noctur-after-pid=42 noctur://install-config?url=https://a.example/s?t=1%2B2&name=A%20--renew-tasks%E2%80%99;%20calc%20%27%22'";
+        assert!(script.contains(&format!("-ArgumentList {passed} -Verb")), "{script}");
     }
 
     // Guards against a path with spaces arriving in pieces: Start at Login failed for a user whose name

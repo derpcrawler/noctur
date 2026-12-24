@@ -178,11 +178,9 @@ pub fn read(sheet: Sheet, app: &AppSettings, core: &CoreSettings) -> Draft {
                 (
                     "pacScript",
                     Field::Text(
-                        proxy
-                            .str("pacScript")
-                            .filter(|script| !script.is_empty())
-                            .unwrap_or(noctur_core::sysproxy::pac::DEFAULT_SCRIPT)
-                            .to_owned(),
+                        app.sys_proxy()
+                            .pac_script
+                            .unwrap_or_else(|| noctur_core::sysproxy::pac::DEFAULT_SCRIPT.to_owned()),
                     ),
                 ),
             ]
@@ -287,7 +285,9 @@ fn comma_list(text: &str) -> Node {
 fn pairs_map(pairs: &[(String, String)]) -> Map {
     pairs
         .iter()
-        .filter(|(name, _)| !name.trim().is_empty())
+        .filter(|(name, value)| {
+            !name.trim().is_empty() && value.split(',').any(|part| !part.trim().is_empty())
+        })
         .map(|(name, value)| {
             let parts: Vec<String> =
                 value.split(',').map(str::trim).filter(|part| !part.is_empty()).map(str::to_owned).collect();
@@ -401,6 +401,40 @@ fn is_ipv6(text: &str) -> bool {
     text.parse::<std::net::Ipv6Addr>().is_ok()
 }
 
+/// An address or a range of them, which the core gets as a range. Empty passes.
+pub fn is_range(text: &str) -> bool {
+    text.trim().is_empty() || noctur_core::config::address_range(text).is_some()
+}
+
+/// The same for several with commas between them.
+pub fn are_ranges(text: &str) -> bool {
+    text.split(',').all(is_range)
+}
+
+/// What the sniffer leaves out: a range, or a list of the core's own such as "geoip:cn".
+pub fn is_sniffer_range(text: &str) -> bool {
+    let named = |kind: &str| text.trim().strip_prefix(kind).is_some_and(|name| !name.trim().is_empty());
+    is_range(text) || named("geoip:") || named("rule-set:")
+}
+
+/// Ports with commas between them, each a number or a range such as "8080-8880".
+pub fn are_ports(text: &str) -> bool {
+    let port = |text: &str| text.trim().parse::<u16>().is_ok();
+    let one =
+        |part: &str| part.split_once('-').map_or_else(|| port(part), |(from, to)| port(from) && port(to));
+    text.split(',').filter(|part| !part.trim().is_empty()).all(one)
+}
+
+/// Where a custom host leads: one or more addresses, or one other domain, or "lan" for this computer's own.
+pub fn is_host_target(text: &str) -> bool {
+    let parts: Vec<&str> = text.split(',').map(str::trim).filter(|part| !part.is_empty()).collect();
+    let address = |part: &&str| part.parse::<std::net::IpAddr>().is_ok();
+    match parts[..] {
+        [one] => address(&one) || one == "lan" || (one.contains('.') && !one.contains(char::is_whitespace)),
+        _ => parts.iter().all(address),
+    }
+}
+
 /// "198.18.0.1/16"; `six` for IPv6. Empty passes.
 pub fn is_cidr(text: &str, six: bool) -> bool {
     let text = text.trim();
@@ -476,10 +510,8 @@ pub fn is_dns_server(text: &str, ip_only: bool) -> bool {
                         && value.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:".contains(c))
                 }
                 Some(_) => false,
-                // A proxy or group to send the queries through.
-                None => {
-                    part.chars().all(|c| c.is_alphanumeric() || c.is_whitespace() || c == '-' || c == '_')
-                }
+                // A proxy or group to send the queries through, whose name can hold any sign.
+                None => !part.contains(char::is_control),
             };
             if !fine {
                 return false;
@@ -547,10 +579,23 @@ pub fn problems(draft: &Draft) -> bool {
                             .filter(|s| !s.is_empty())
                             .all(|s| is_dns_server(s, false))
                 })
-                || (d.flag("use-hosts") && !d.pairs("hosts").iter().all(|(name, _)| is_domain_pattern(name)))
+                || (d.flag("use-hosts")
+                    && !d
+                        .pairs("hosts")
+                        .iter()
+                        .all(|(name, to)| is_domain_pattern(name) && is_host_target(to)))
         }
-        Sheet::Tun => !d.text("mtu").trim().is_empty() && d.text("mtu").trim().parse::<u16>().is_err(),
-        Sheet::SysProxy | Sheet::Sniffer => false,
+        Sheet::Tun => {
+            (!d.text("mtu").trim().is_empty() && d.text("mtu").trim().parse::<u16>().is_err())
+                || !d.list("route-exclude-address").iter().all(|item| is_range(item))
+        }
+        Sheet::Sniffer => {
+            ["HTTP", "TLS", "QUIC"].iter().any(|kind| !are_ports(d.text(kind)))
+                || ["skip-dst-address", "skip-src-address"]
+                    .iter()
+                    .any(|key| !d.list(key).iter().all(|item| is_sniffer_range(item)))
+        }
+        Sheet::SysProxy => false,
     }
 }
 
@@ -570,6 +615,7 @@ mod tests {
             "dhcp://en0",
             "quic://dns.adguard.com",
             "tls://1.1.1.1#Proxy",
+            "tls://1.1.1.1#🇩🇪 DE (fast)&h3=true",
             "[2001:db8::1]:53",
             "rcode://refused",
         ] {
@@ -591,6 +637,22 @@ mod tests {
         assert!(is_dns_server("tls://223.5.5.5", true));
         assert!(!is_dns_server("tls://dns.alidns.com", true));
         assert!(!is_dns_server("https://doh.pub/dns-query", true));
+    }
+
+    // Guards against a port or a custom host with which mihomo refuses the whole config, and against refusing
+    // what it takes.
+    #[test]
+    fn ports_and_hosts_are_checked_as_mihomo_reads_them() {
+        for (good, bad) in [("80, 8080-8880", "80-"), ("", "abc"), ("443", "80/81"), ("80 - 90,", "-5")] {
+            assert!(are_ports(good) && !are_ports(bad), "{good} {bad}");
+        }
+        for good in ["1.2.3.4", "::1", "1.2.3.4, 5.6.7.8", "example.com", "a_b.com", "lan", ""] {
+            assert!(is_host_target(good), "{good}");
+        }
+        for bad in ["localhost", "exa mple", "1.2.3.4, example.com"] {
+            assert!(!is_host_target(bad), "{bad}");
+        }
+        assert!(!is_sniffer_range("rule-set:") && is_sniffer_range("geoip:cn"));
     }
 
     // Guards against domain patterns mihomo takes being refused, and broken ones being saved.

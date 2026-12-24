@@ -21,6 +21,8 @@ pub struct Mac {
     /// Time each change takes.
     pub pause_ms: AtomicU64,
     offline: AtomicBool,
+    /// Services that refuse every change, and whether they have an address.
+    refusing: Mutex<BTreeMap<String, bool>>,
     /// Programs that were started to go on by themselves.
     pub started: Mutex<Vec<String>>,
     /// Answers `osascript`. It gets the AppleScript; Err is what osascript prints when it fails.
@@ -45,6 +47,11 @@ impl Mac {
 
     pub fn answer_scripts(&self, answer: impl Fn(&str) -> Result<String, String> + Send + 'static) {
         *self.script.lock().unwrap() = Some(Box::new(answer));
+    }
+
+    /// Has a service refuse every change from now on.
+    pub fn refuse(&self, service: &str, has_address: bool) {
+        self.refusing.lock().unwrap().insert(service.into(), has_address);
     }
 
     pub fn set(&self, service: &str, kind: &str, setting: Setting) {
@@ -89,6 +96,11 @@ impl Mac {
         }
         let mut settings = self.settings.lock().unwrap();
         let service = rest[0].clone();
+        if verb == "-getinfo" {
+            let has_address = self.refusing.lock().unwrap().get(&service) != Some(&false);
+            let address = if has_address { "IP address: 10.0.0.2\n" } else { "" };
+            return format!("DHCP Configuration\n{address}IPv6: Automatic\nIPv6 IP address: none\n");
+        }
         if verb == "-setproxybypassdomains" {
             assert!(rest.len() > 1);
             return String::new();
@@ -134,6 +146,10 @@ impl Runner for Mac {
                 "/usr/sbin/networksetup" => {
                     if args[0].starts_with("-set") {
                         tokio::time::sleep(Duration::from_millis(self.pause_ms.load(Ordering::SeqCst))).await;
+                    }
+                    if args[0].starts_with("-set") && self.refusing.lock().unwrap().contains_key(&args[1]) {
+                        let stderr = "** Error: The parameters were not valid.\n".into();
+                        return Ok(Output { code: Some(4), stderr, ..Default::default() });
                     }
                     self.calls.lock().unwrap().push(args.join(" "));
                     self.networksetup(&args)

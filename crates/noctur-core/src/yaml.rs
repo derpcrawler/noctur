@@ -9,17 +9,28 @@
 //! quotes is refused by the core, so it is always written as a string.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use saphyr_parser::{Event, Parser, ScalarStyle, Tag};
+use saphyr_parser::{Event, Input, Marker, Parser, ScalarStyle, ScanError, Span, StrInput, Tag};
 
-/// Nesting allowed in a document. Real profiles stay below 10.
-pub const MAX_DEPTH: usize = 128;
-/// The bytes of memory that aliases may add to a document, so that a few lines of nested aliases cannot
-/// fill it.
-const MAX_ALIAS_WEIGHT: usize = 64 * 1024 * 1024;
+/// Nesting allowed in a document. Real profiles stay below 10. Each level indents what is written back by two
+/// more spaces for every value in it, so deep nesting would turn a small file into a very large one.
+const MAX_DEPTH: usize = 32;
+/// The bytes of memory a document may take: its values with their text and tags, and the copies that anchors
+/// and aliases make. A profile of 6 MB with 100,000 rules and 5,000 servers takes about 20 MB.
+const MAX_WEIGHT: usize = 96 * 1024 * 1024;
 /// The memory of a value besides its text: the value itself and the smallest block a text is kept in.
 const VALUE_WEIGHT: usize = size_of::<Node>() + 16;
+/// The entries a list or a mapping has room for as soon as it has one.
+const FIRST_ENTRIES: usize = 4;
+/// The steps of the scanner allowed for one event. It takes about one for each value and each sign between
+/// values. In a list or mapping in brackets that may turn out to be a key, it goes on to the closing bracket
+/// and keeps all it has read, over 100 bytes for each step, before it gives the first event.
+const MAX_STEPS: usize = 2_000_000;
+const TOO_LARGE: &str = "the file holds too many values";
+const TOO_DEEP: &str = "the file is nested too deeply";
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq)]
 #[error("{0}")]
@@ -33,7 +44,7 @@ pub struct Scalar {
     pub plain: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Node {
     Scalar(Scalar),
     Seq(Vec<Node>),
@@ -41,7 +52,7 @@ pub enum Node {
 }
 
 /// A mapping that keeps its order. Keys are unique.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Map {
     entries: Vec<(Scalar, Node)>,
 }
@@ -408,13 +419,179 @@ fn unwrap_key(key: &str) -> &str {
     key.strip_prefix('<').and_then(|k| k.strip_suffix('>')).unwrap_or(key)
 }
 
+impl From<ScanError> for YamlError {
+    fn from(e: ScanError) -> Self {
+        YamlError(e.to_string())
+    }
+}
+
+/// The start of a text from a file, short enough for a message.
+fn excerpt(text: &str) -> Cow<'_, str> {
+    match text.char_indices().nth(100) {
+        Some((end, _)) => format!("{}…", &text[..end]).into(),
+        None => text.into(),
+    }
+}
+
+/// The text of a document as the scanner reads it. It ends early once `steps` passes `MAX_STEPS`: the scanner
+/// looks for the end before each step.
+struct Text<'a> {
+    rest: StrInput<'a>,
+    steps: Rc<Cell<usize>>,
+}
+
+impl Input for Text<'_> {
+    #[inline]
+    fn next_is_z(&self) -> bool {
+        self.steps.set(self.steps.get() + 1);
+        self.steps.get() > MAX_STEPS || self.rest.next_is_z()
+    }
+
+    #[inline]
+    fn lookahead(&mut self, count: usize) {
+        self.rest.lookahead(count);
+    }
+
+    #[inline]
+    fn buflen(&self) -> usize {
+        self.rest.buflen()
+    }
+
+    #[inline]
+    fn bufmaxlen(&self) -> usize {
+        self.rest.bufmaxlen()
+    }
+
+    #[inline]
+    fn raw_read_ch(&mut self) -> char {
+        self.rest.raw_read_ch()
+    }
+
+    #[inline]
+    fn raw_read_non_breakz_ch(&mut self) -> Option<char> {
+        self.rest.raw_read_non_breakz_ch()
+    }
+
+    #[inline]
+    fn skip(&mut self) {
+        self.rest.skip();
+    }
+
+    #[inline]
+    fn skip_n(&mut self, count: usize) {
+        self.rest.skip_n(count);
+    }
+
+    #[inline]
+    fn peek(&self) -> char {
+        self.rest.peek()
+    }
+
+    #[inline]
+    fn peek_nth(&self, n: usize) -> char {
+        self.rest.peek_nth(n)
+    }
+
+    #[inline]
+    fn peek_opt(&self) -> Option<char> {
+        self.rest.peek_opt()
+    }
+}
+
+/// What the parser finds in a document, one after the other, with its place. Ends with an error where the
+/// document is nested too deeply or would take too much memory.
+pub struct Events<'a> {
+    parser: Parser<'a, Text<'a>>,
+    steps: Rc<Cell<usize>>,
+    /// Where the last event starts.
+    at: Marker,
+    depth: usize,
+    weight: usize,
+}
+
+pub fn events(text: &str) -> Events<'_> {
+    let steps = Rc::new(Cell::new(0));
+    let rest = StrInput::new(text.strip_prefix('\u{feff}').unwrap_or(text));
+    Events {
+        parser: Parser::new(Text { rest, steps: steps.clone() }),
+        steps,
+        at: Marker::default(),
+        depth: 0,
+        weight: 0,
+    }
+}
+
+impl<'a> Iterator for Events<'a> {
+    type Item = Result<(Event<'a>, Span), ScanError>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        self.steps.set(0);
+        let next = self.parser.next()?;
+        let checked = match &next {
+            Ok((event, span)) => {
+                self.at = span.start;
+                self.check(event)
+            }
+            Err(e) => {
+                self.at = *e.marker();
+                Ok(())
+            }
+        };
+        let read_on = self.steps.get() <= MAX_STEPS;
+        Some(match checked {
+            Ok(()) if read_on => next,
+            Ok(()) => Err(self.error(TOO_LARGE)),
+            Err(e) => Err(e),
+        })
+    }
+}
+
+impl Events<'_> {
+    #[inline]
+    fn check(&mut self, event: &Event) -> Result<(), ScanError> {
+        match event {
+            Event::SequenceStart(..) | Event::MappingStart(..) => self.depth += 1,
+            Event::SequenceEnd | Event::MappingEnd => self.depth -= 1,
+            _ => {}
+        }
+        if self.depth > MAX_DEPTH {
+            return Err(self.error(TOO_DEEP));
+        }
+        self.add(weight(event))
+    }
+
+    /// Counts memory, before it is taken.
+    fn add(&mut self, weight: usize) -> Result<(), ScanError> {
+        self.weight = self.weight.saturating_add(weight);
+        if self.weight > MAX_WEIGHT { Err(self.error(TOO_LARGE)) } else { Ok(()) }
+    }
+
+    fn error(&self, text: &str) -> ScanError {
+        ScanError::new_str(self.at, text)
+    }
+}
+
+/// The memory of the value an event starts.
+fn weight(event: &Event) -> usize {
+    // The parser copies the prefix a `%TAG` line gives to every tag that uses it.
+    let tagged = |tag: &Option<Cow<Tag>>| tag.as_ref().map_or(0, |tag| tag.handle.len() + tag.suffix.len());
+    match event {
+        // A control character is written as six.
+        Event::Scalar(text, _, _, tag) => {
+            VALUE_WEIGHT + text.len() + 5 * text.bytes().filter(u8::is_ascii_control).count() + tagged(tag)
+        }
+        Event::SequenceStart(_, tag) => VALUE_WEIGHT + FIRST_ENTRIES * size_of::<Node>() + tagged(tag),
+        Event::MappingStart(_, tag) => {
+            VALUE_WEIGHT + FIRST_ENTRIES * size_of::<(Scalar, Node)>() + tagged(tag)
+        }
+        _ => 0,
+    }
+}
+
 /// Reads a document. An empty one gives an empty mapping.
 pub fn parse(text: &str) -> Result<Node, YamlError> {
-    let mut reader = Reader {
-        parser: Parser::new_from_str(text.strip_prefix('\u{feff}').unwrap_or(text)),
-        anchors: HashMap::new(),
-        alias_weight: 0,
-    };
+    let mut reader = Reader { events: events(text), anchors: HashMap::new() };
     let mut document = None;
     loop {
         match reader.next()? {
@@ -442,74 +619,80 @@ pub fn parse_map(text: &str) -> Result<Map, YamlError> {
     })
 }
 
+/// The memory a node takes, and how many levels it has below it.
+#[derive(Clone, Copy)]
+struct Measure {
+    weight: usize,
+    levels: usize,
+}
+
+impl Measure {
+    /// The node holds another one.
+    fn add(&mut self, inner: Measure) {
+        self.weight += inner.weight;
+        self.levels = self.levels.max(inner.levels + 1);
+    }
+}
+
 struct Reader<'a> {
-    parser: Parser<'a, saphyr_parser::StrInput<'a>>,
-    /// Anchored nodes with the weight of each: `VALUE_WEIGHT` for each value and its bytes of text.
-    anchors: HashMap<usize, (Node, usize)>,
-    alias_weight: usize,
+    events: Events<'a>,
+    /// Anchored nodes with the measure of each.
+    anchors: HashMap<usize, (Node, Measure)>,
 }
 
 impl<'a> Reader<'a> {
     fn next(&mut self) -> Result<Event<'a>, YamlError> {
-        match self.parser.next() {
+        match self.events.next() {
             Some(Ok((event, _))) => Ok(event),
-            Some(Err(e)) => Err(YamlError(e.to_string())),
+            Some(Err(e)) => Err(e.into()),
             None => Ok(Event::StreamEnd),
         }
     }
 
-    /// Builds the node `event` starts; also gives its weight.
-    fn node(&mut self, event: Event<'a>, depth: usize) -> Result<(Node, usize), YamlError> {
-        if depth > MAX_DEPTH {
-            return Err(YamlError("the file is nested too deeply".into()));
-        }
-        let (anchor, node, size) = match event {
-            Event::Scalar(text, style, anchor, tag) => {
-                let weight = VALUE_WEIGHT + text.len();
-                (anchor, Node::Scalar(scalar(text, style, tag)), weight)
-            }
+    /// Builds the node `event` starts; also gives its measure.
+    fn node(&mut self, event: Event<'a>, depth: usize) -> Result<(Node, Measure), YamlError> {
+        let mut size = Measure { weight: weight(&event), levels: 0 };
+        let (anchor, node) = match event {
+            Event::Scalar(text, style, anchor, tag) => (anchor, Node::Scalar(scalar(text, style, tag))),
             Event::Alias(id) => {
                 let unknown = || YamlError("an alias refers to an unknown anchor".into());
                 let size = self.anchors.get(&id).ok_or_else(unknown)?.1;
-                // Checked before the copy, which is what fills memory.
-                self.alias_weight = self.alias_weight.saturating_add(size);
-                if self.alias_weight > MAX_ALIAS_WEIGHT {
-                    return Err(YamlError("the file expands to too many values".into()));
+                // An alias brings its own levels: aliases inside each other would exhaust the stack.
+                if depth + size.levels > MAX_DEPTH {
+                    return Err(self.events.error(TOO_DEEP).into());
                 }
+                self.events.add(size.weight)?;
                 return Ok((self.anchors[&id].0.clone(), size));
             }
             Event::SequenceStart(anchor, _) => {
                 let mut items = Vec::new();
-                let mut size = VALUE_WEIGHT;
                 loop {
                     match self.next()? {
                         Event::SequenceEnd => break,
                         event => {
                             let (item, n) = self.node(event, depth + 1)?;
-                            size += n;
+                            size.add(n);
                             items.push(item);
                         }
                     }
                 }
-                (anchor, Node::Seq(items), size)
+                (anchor, Node::Seq(items))
             }
-            Event::MappingStart(anchor, _) => {
-                let (map, size) = self.mapping(depth)?;
-                (anchor, Node::Map(map), size)
-            }
+            Event::MappingStart(anchor, _) => (anchor, Node::Map(self.mapping(depth, &mut size)?)),
             other => return Err(YamlError(format!("unexpected YAML content: {other:?}"))),
         };
         if anchor > 0 {
+            // The copy counts as an alias does: anchors inside each other copy the innermost again and again.
+            self.events.add(size.weight)?;
             self.anchors.insert(anchor, (node.clone(), size));
         }
         Ok((node, size))
     }
 
-    fn mapping(&mut self, depth: usize) -> Result<(Map, usize), YamlError> {
+    fn mapping(&mut self, depth: usize, size: &mut Measure) -> Result<Map, YamlError> {
         let mut map = Map::new();
         let mut seen = HashSet::new();
         let mut merged = Vec::new();
-        let mut size = VALUE_WEIGHT;
         loop {
             let (key, k) = match self.next()? {
                 Event::MappingEnd => break,
@@ -517,7 +700,8 @@ impl<'a> Reader<'a> {
             };
             let event = self.next()?;
             let (value, n) = self.node(event, depth + 1)?;
-            size += n + k;
+            size.add(k);
+            size.add(n);
             let Node::Scalar(key) = key else {
                 return Err(YamlError("a key is a list or a mapping".into()));
             };
@@ -526,7 +710,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             if !seen.insert(key.text.clone()) {
-                return Err(YamlError(format!("the key \"{}\" appears twice", key.text)));
+                return Err(YamlError(format!("the key \"{}\" appears twice", excerpt(&key.text))));
             }
             map.entries.push((key, value));
         }
@@ -547,7 +731,7 @@ impl<'a> Reader<'a> {
                 }
             }
         }
-        Ok((map, size))
+        Ok(map)
     }
 }
 
@@ -633,11 +817,21 @@ fn write_small(node: &Node, out: &mut String) {
 fn write_scalar(s: &Scalar, out: &mut String) {
     if s.is_null() {
         out.push_str("null");
-    } else if s.plain || safe_without_quotes(&s.text) {
+    } else if (s.plain && may_be_typed(&s.text)) || safe_without_quotes(&s.text) {
         out.push_str(&s.text);
     } else {
         write_quoted(&s.text, out);
     }
+}
+
+/// True for unquoted text that a reader may take as a number, a switch or a date, so that quotes would change
+/// it. Everything else a file has without quotes is a string and gets them when it needs them: the core's
+/// reader ends a line at characters that are plain text here, and what follows would become keys of their own.
+fn may_be_typed(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && text.contains(|c: char| c.is_ascii_alphanumeric())
+        && text.bytes().all(|b| b.is_ascii_graphic())
+        && !text.ends_with(':')
 }
 
 /// True for text every YAML reader takes as the same string without quotes. Anything that could be
@@ -811,11 +1005,50 @@ list: [{}]
             vec!["*s"; 100].join(", ")
         );
         assert!(parse(&long).is_err());
+        // Control characters, which are written six times as long as they are.
+        let bells = format!("s: &s \"{}\"\nlist: [{}]\n", "\\a".repeat(200_000), vec!["*s"; 100].join(","));
+        assert!(parse(&bells).is_err());
+        // No alias at all: each of the anchors around a list keeps a copy of it.
+        let anchors: String = (0..100).map(|i| format!("&n{i} [")).collect();
+        assert!(parse(&format!("a: {anchors}{}{}", "x,".repeat(200_000), "]".repeat(100))).is_err());
+        // Each alias lies within the depth allowed, and brings more: 12,000 levels from 36 KB.
+        let mut deep = format!("p0: &a0 {}{}\n", "[".repeat(30), "]".repeat(30));
+        for i in 1..400 {
+            deep += &format!("p{i}: &a{i} {}*a{}{}\n", "[".repeat(30), i - 1, " ]".repeat(30));
+        }
+        assert!(parse(&deep).is_err());
         assert!(parse(&"[".repeat(100_000)).is_err());
         assert!(parse(&"- ".repeat(100_000)).is_err());
         assert!(parse("a: 1\na: 2\n").is_err());
         assert!(parse("a: *nope\n").is_err());
         assert!(parse("a: [1\n").is_err());
+        // A prefix that is copied for every tag.
+        let tags = format!("%TAG !! {}\n---\na: [{}]", "t".repeat(1024 * 1024), "!!b c,".repeat(200));
+        assert!(parse(&tags).is_err());
+        // Each of the values is written on a line of its own, 200 characters from its start.
+        assert!(parse(&format!("a: {}{}{}", "[".repeat(100), "b,".repeat(1000), "]".repeat(100))).is_err());
+    }
+
+    // Guards against a file that fills the memory without a single alias: small mappings take a hundred times
+    // their text.
+    #[test]
+    fn many_small_values_are_refused() {
+        assert!(parse(&format!("a: [{}]", "{b},".repeat(300_000))).is_err());
+    }
+
+    // Guards against the parser filling the memory by itself: it keeps all pieces of a document in brackets
+    // before it gives the first value.
+    #[test]
+    fn a_long_document_in_brackets_is_refused() {
+        assert!(parse(&format!("{{a: [{}]}}", "b,".repeat(MAX_STEPS / 2))).is_err());
+    }
+
+    // Guards against a message of many megabytes, which freezes the window that shows it.
+    #[test]
+    fn a_refusal_quotes_little_of_the_file() {
+        let key = "k".repeat(200_000);
+        let refusal = parse(&format!("? {key}\n: 1\n? {key}\n: 2\n")).unwrap_err().to_string();
+        assert!(refusal.contains("kkk") && refusal.len() < 500, "{} bytes", refusal.len());
     }
 
     // Guards against an empty or plain text file (an error page, base64 links) read as settings.

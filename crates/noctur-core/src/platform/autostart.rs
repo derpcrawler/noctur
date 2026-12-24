@@ -5,7 +5,7 @@
 #[cfg(not(target_os = "linux"))]
 use super::elevate::apple_string;
 #[cfg(not(target_os = "linux"))]
-use super::windows::Trigger;
+use super::windows::RENEW_WITH_LOGIN;
 use crate::error::Error;
 use crate::noctur::Noctur;
 #[cfg(not(target_os = "linux"))]
@@ -86,10 +86,15 @@ impl Noctur {
         if cfg!(windows) {
             let name = self.paths.locations().name.clone();
             return if on {
-                let file = self.write_task(&name, Trigger::Login)?;
-                let file = file.to_string_lossy();
-                self.run_as_administrator("schtasks.exe", &["/create", "/tn", &name, "/xml", &file, "/f"])
-                    .await
+                // The app itself makes the task, as administrator (`Tasks::renew`), so that its description
+                // never lies where another program of the user could change it.
+                let app = self.paths.locations().executable.to_string_lossy();
+                self.run_as_administrator(&app, &RENEW_WITH_LOGIN).await?;
+                if self.has_login_item().await? {
+                    Ok(())
+                } else {
+                    Err(Error::System("the task that starts Noctur at login was not made".into()))
+                }
             } else {
                 self.run_as_administrator("schtasks.exe", &["/delete", "/tn", &name, "/f"]).await
             };

@@ -3,20 +3,27 @@
 use std::path::{Path, PathBuf};
 
 use crate::noctur::Noctur;
+use crate::platform::protected::{administrators_core, is_core_name};
 
 impl Noctur {
-    /// Programs named mihomo or clash in the places programs are installed to.
+    /// Programs named mihomo or clash in the places programs are installed to; on Windows those that only
+    /// administrators can change, as others are not started.
     pub fn find_cores(&self) -> Vec<PathBuf> {
         let mut folders: Vec<PathBuf> =
             std::env::var_os("PATH").iter().flat_map(std::env::split_paths).collect();
-        if !cfg!(windows) {
+        if cfg!(windows) {
+            let programs = std::env::var_os("ProgramFiles").map(PathBuf::from);
+            folders.extend(programs.iter().flat_map(|at| ["mihomo", "clash"].map(|name| at.join(name))));
+        } else {
             // An app opened from the Finder gets a short PATH.
             folders.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
         }
         if let Some(home) = std::env::home_dir() {
             folders.extend([".local/bin", "bin", "scoop/shims"].map(|folder| home.join(folder)));
         }
-        cores_in(&folders)
+        let mut cores = cores_in(&folders);
+        cores.retain(|core| administrators_core(core).is_some());
+        cores
     }
 }
 
@@ -29,15 +36,13 @@ fn cores_in(folders: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 fn is_core(path: &Path) -> bool {
-    let name = path.file_name().map(|name| name.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    let named = name.starts_with("mihomo") || name.starts_with("clash");
     #[cfg(unix)]
     let runs = path.metadata().is_ok_and(|meta| {
         meta.is_file() && std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o111 != 0
     });
     #[cfg(windows)]
-    let runs = path.is_file() && name.ends_with(".exe");
-    named && runs
+    let runs = path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    is_core_name(path) && runs
 }
 
 #[cfg(all(test, unix))]

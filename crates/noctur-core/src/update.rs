@@ -1,8 +1,8 @@
 //! Updating Noctur itself from its releases on GitHub.
 //!
 //! macOS: the package is installed while the app is open, after one password prompt; then the app opens
-//! itself again. Windows: a helper waits for the app to quit, runs the installer, and opens the old version
-//! again when the installer did not go through.
+//! itself again. Windows: a helper waits for the app to quit, runs the installer, and opens Noctur
+//! again: the new version, or the old one when the installer did not go through.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use crate::event::Event;
 use crate::files::remove_if_present;
 use crate::github::{Asset, Release};
 use crate::noctur::Noctur;
-use crate::platform::elevate::{AdminProblem, run_as_root, sh_word};
+use crate::platform::elevate::{AdminProblem, is_administrator, run_as_root, sh_word};
 use crate::run::Command;
 use crate::task::Task;
 
@@ -30,7 +30,8 @@ pub struct Update {
 }
 
 impl Update {
-    /// Whether the release has an installer for this system. Without one the page is all there is.
+    /// Whether Noctur can install the release itself. Otherwise its page is all there is: there is no installer
+    /// for this system, or on Windows this copy does not run as administrator.
     pub fn installable(&self) -> bool {
         self.file.is_some()
     }
@@ -114,6 +115,15 @@ fn offered(release: Release, current: &str, suffix: &str) -> Option<Update> {
     Some(Update { version, notes: notes.join("\n").trim().to_owned(), page: release.html_url, file })
 }
 
+/// Windows: a copy without administrator rights has no place for the installer that other programs cannot write
+/// to, and Windows's question looks the same for a file they put there.
+fn for_this_copy(mut update: Update) -> Update {
+    if cfg!(windows) && !is_administrator() {
+        update.file = None;
+    }
+    update
+}
+
 fn is_install_heading(line: &str) -> bool {
     let text = line.trim_start_matches('#');
     let word = text.trim_start().split(|c: char| !c.is_alphanumeric()).next();
@@ -172,7 +182,7 @@ impl Noctur {
     pub async fn check_for_update(&self) -> Result<Option<Update>, Error> {
         if !read_version(&self.version).is_some_and(|version| version.is_beta()) {
             let release = self.latest_release(&self.update_repository).await?;
-            return Ok(offered(release, &self.version, PACKAGE));
+            return Ok(offered(release, &self.version, PACKAGE).map(for_this_copy));
         }
         let releases = self.releases(&self.update_repository).await?;
         let newest = releases
@@ -180,7 +190,7 @@ impl Noctur {
             .filter(|release| !release.draft)
             .filter_map(|release| Some((read_version(&release.tag_name)?, release)))
             .max_by(|(one, _), (other, _)| one.cmp(other));
-        Ok(newest.and_then(|(_, release)| offered(release, &self.version, PACKAGE)))
+        Ok(newest.and_then(|(_, release)| offered(release, &self.version, PACKAGE)).map(for_this_copy))
     }
 
     /// Downloads an update and installs it. After an Ok the caller shuts down and exits; the new version
@@ -188,7 +198,7 @@ impl Noctur {
     pub async fn install_update(self: &Arc<Self>, update: &Update) -> Result<(), Error> {
         let _one = self.update_running.try_lock().map_err(|_| Error::Busy)?;
         let (asset, sha256) = update.file.as_ref().ok_or(Error::NoInstaller)?;
-        let folder = self.paths.updates();
+        let folder = self.update_folder();
         std::fs::create_dir_all(&folder)?;
         let package = folder.join(format!("Noctur_{}_{PACKAGE}", update.version));
         let progress = |percent| self.emit(Event::Update(UpdateStep::Downloading(percent)));
@@ -199,7 +209,7 @@ impl Noctur {
         }
         self.emit(Event::Update(UpdateStep::Confirm));
         if cfg!(windows) {
-            self.start_update_helper(&package, &update.version)
+            self.start_update_helper(&folder, &package, &update.version)
         } else {
             let installed = self.install_package(&package, sha256).await;
             let _ = remove_if_present(&package);
@@ -244,10 +254,22 @@ impl Noctur {
         })
     }
 
+    /// Where an update is kept until it is installed. On Windows the installer and the helper run as
+    /// administrator without a question, so they lie beside the install folder, where only administrators can
+    /// write and no program of the user can change them.
+    fn update_folder(&self) -> PathBuf {
+        let app = self.paths.locations().executable.parent();
+        match app.and_then(|folder| Some((folder, folder.file_name()?))) {
+            Some((folder, name)) if cfg!(windows) => {
+                folder.with_file_name(format!("{} Update", name.to_string_lossy()))
+            }
+            _ => self.paths.updates(),
+        }
+    }
+
     /// Windows: the installer replaces the files in the app's folder and closes every program started from
     /// there, so the helper runs from a copy next to the installer.
-    fn start_update_helper(&self, installer: &Path, version: &str) -> Result<(), Error> {
-        let folder = self.paths.updates();
+    fn start_update_helper(&self, folder: &Path, installer: &Path, version: &str) -> Result<(), Error> {
         let helper = folder.join("noctur-update.exe");
         // The launcher beside the app is the helper too (`crates/noctur-run`).
         std::fs::copy(self.tasks().launcher(), &helper)?;

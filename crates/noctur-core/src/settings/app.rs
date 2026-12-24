@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::defaults;
+use crate::sysproxy::pac::is_old_default;
 use crate::yaml::{Map, Node};
 
 pub fn is_valid(map: &Map) -> bool {
@@ -47,6 +48,7 @@ pub struct SysProxySettings {
     pub host: String,
     /// None for the built-in list.
     pub bypass: Option<Vec<String>>,
+    /// None for the built-in script.
     pub pac_script: Option<String>,
 }
 
@@ -108,7 +110,7 @@ impl AppSettings {
             kind: if map.str("mode") == Some("auto") { ProxyKind::Auto } else { ProxyKind::Manual },
             host: text("host").unwrap_or_else(|| "127.0.0.1".into()),
             bypass: map.get("bypass").and_then(strings),
-            pac_script: text("pacScript"),
+            pac_script: text("pacScript").filter(|script| !is_old_default(script)),
         }
     }
 
@@ -235,5 +237,26 @@ mod tests {
         assert!(settings.hot_reload());
         assert_eq!(settings.connection_interval_ms(), 500);
         assert_eq!(settings.max_log_days(), 3);
+    }
+
+    // Guards against browsers that go past the proxy, by the default script an earlier version saved, and against
+    // a changed script taken for that one.
+    #[test]
+    fn the_saved_old_default_script_is_the_new_default() {
+        let saved = |last: &str| {
+            let text = format!(
+                "\nfunction FindProxyForURL(url, host) {{\n  return \"PROXY 127.0.0.1:%mixed-port%; SOCKS5 127.0.0.1:%mixed-port%; {last}\";\n}}\n"
+            );
+            let proxy: Map = [("pacScript", text.as_str())].into_iter().collect();
+            AppSettings([("sysProxy", proxy)].into_iter().collect()).sys_proxy().pac_script
+        };
+        assert_eq!(saved("DIRECT;"), None);
+        assert!(saved("PROXY 10.0.0.2:3128; DIRECT;").is_some());
+        let edited = crate::sysproxy::pac::DEFAULT_SCRIPT.replace("%;\"", "%; DIRECT;\"");
+        let proxy: Map = [("pacScript", edited.as_str())].into_iter().collect();
+        assert_eq!(
+            AppSettings([("sysProxy", proxy)].into_iter().collect()).sys_proxy().pac_script,
+            Some(edited)
+        );
     }
 }

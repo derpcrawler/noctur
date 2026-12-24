@@ -5,7 +5,8 @@
 //! number of times; a core that keeps crashing then stays stopped.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Weak};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
@@ -16,16 +17,14 @@ use super::providers::ProviderWait;
 use super::tun_check::Ticket;
 use crate::config::LogLevel;
 use crate::error::Error;
-use crate::noctur::Noctur;
+use crate::noctur::{Noctur, lock};
 
 /// Ends when the core's providers have started and its TUN was checked.
 pub type Ready = oneshot::Receiver<Result<(), Error>>;
 
 enum Command {
-    /// `restart` stops the running core first. Without it the running core goes on until the new config
-    /// has passed its check.
+    /// The running core goes on until the new config has passed its check.
     Start {
-        restart: bool,
         reply: oneshot::Sender<Result<Ready, Error>>,
     },
     Stop {
@@ -40,6 +39,8 @@ pub struct Supervisor {
     commands: mpsc::UnboundedSender<Command>,
     kill: watch::Sender<bool>,
     running: watch::Receiver<bool>,
+    /// The work folder the core was last started in.
+    folder: Arc<Mutex<PathBuf>>,
 }
 
 impl Supervisor {
@@ -47,23 +48,25 @@ impl Supervisor {
         let (commands, receive) = mpsc::unbounded_channel();
         let (kill, killed) = watch::channel(false);
         let (set_running, running) = watch::channel(false);
+        let folder = Arc::default();
         let worker = Worker {
             noctur,
             commands: receive,
             kill: killed,
             running: set_running,
+            folder: Arc::clone(&folder),
             next: None,
             core: None,
             crashes: VecDeque::new(),
         };
         tokio::spawn(worker.run());
-        Supervisor { commands, kill, running }
+        Supervisor { commands, kill, running, folder }
     }
 
     /// Returns once the core's API listens.
-    pub async fn start_core(&self, restart: bool) -> Result<Ready, Error> {
+    pub async fn start_core(&self) -> Result<Ready, Error> {
         let (reply, answer) = oneshot::channel();
-        let _ = self.commands.send(Command::Start { restart, reply });
+        let _ = self.commands.send(Command::Start { reply });
         answer.await.unwrap_or(Err(Error::ShuttingDown))
     }
 
@@ -82,6 +85,11 @@ impl Supervisor {
         *self.running.borrow()
     }
 
+    /// Whether the core was started in this work folder. mihomo keeps its folder until it ends.
+    pub fn started_in(&self, folder: &Path) -> bool {
+        *lock(&self.folder) == folder
+    }
+
     pub async fn stopped(&self) {
         let _ = self.running.clone().wait_for(|running| !running).await;
     }
@@ -92,6 +100,7 @@ struct Worker {
     commands: mpsc::UnboundedReceiver<Command>,
     kill: watch::Receiver<bool>,
     running: watch::Sender<bool>,
+    folder: Arc<Mutex<PathBuf>>,
     /// A command to carry out before the ones in the channel.
     next: Option<Command>,
     core: Option<CoreProcess>,
@@ -126,9 +135,9 @@ impl Worker {
             };
             let Some(noctur) = self.noctur.upgrade() else { return };
             match command {
-                Command::Start { restart, reply } => {
+                Command::Start { reply } => {
                     self.crashes.clear();
-                    let _ = reply.send(self.start(&noctur, restart).await);
+                    let _ = reply.send(self.start(&noctur).await);
                 }
                 Command::Stop { reply } => {
                     self.stop(&noctur).await;
@@ -139,14 +148,11 @@ impl Worker {
         }
     }
 
-    async fn start(&mut self, noctur: &Arc<Noctur>, restart: bool) -> Result<Ready, Error> {
-        if restart {
-            self.stop(noctur).await;
-        }
+    async fn start(&mut self, noctur: &Arc<Noctur>) -> Result<Ready, Error> {
         if noctur.is_shutting_down() {
             return Err(Error::ShuttingDown);
         }
-        let Prepared { launch, providers, log_level } = tokio::select! {
+        let Prepared { launch, folder, providers, log_level } = tokio::select! {
             prepared = noctur.prepare_start() => prepared?,
             command = self.commands.recv() => return self.overtaken(command),
         };
@@ -155,12 +161,16 @@ impl Worker {
             return Err(Error::ShuttingDown);
         }
 
+        if let Some(generated) = noctur.generated() {
+            noctur.before_port_opens(&generated).await;
+        }
         let wait = noctur.providers.expect(providers);
         let ticket = noctur.tun_check.begin();
         let (seen, controller) = oneshot::channel();
         let on_line = watch_lines(noctur, seen);
         let core = CoreProcess::start(&launch, &noctur.log, on_line)
             .map_err(|e| Error::CoreNotStarted(e.to_string()))?;
+        *lock(&self.folder) = folder;
         let core = self.core.insert(core);
         self.running.send_replace(true);
 
@@ -176,7 +186,11 @@ impl Worker {
                 self.core_exited(noctur, &exit);
                 return Err(Error::CoreExited(exit));
             }
-            command = self.commands.recv() => return self.overtaken(command),
+            command = self.commands.recv() => {
+                // Nobody has been told of this core, so it does not go on when the newer start is refused.
+                self.stop(noctur).await;
+                return self.overtaken(command);
+            }
         }
         noctur.core_listens(log_level);
         Ok(finish_start(noctur, wait, ticket, log_level))
@@ -219,9 +233,14 @@ impl Worker {
 
     async fn recover(&mut self, noctur: &Arc<Noctur>) {
         noctur.log.note("Manager", "Starting the core again");
-        match self.start(noctur, false).await {
+        match self.start(noctur).await {
+            // The first start, which failed, has taken the system proxy back.
+            Ok(_) => {
+                let noctur = noctur.clone();
+                tokio::spawn(async move { noctur.proxy_follows_core(true).await });
+            }
             // Another exit has planned the next attempt, or given up, already.
-            Ok(_) | Err(Error::CoreExited(_) | Error::Overtaken | Error::ShuttingDown) => {}
+            Err(Error::CoreExited(_) | Error::Overtaken | Error::ShuttingDown) => {}
             Err(e) => {
                 noctur.log.note("Manager", &format!("Starting the core again failed: {e}"));
                 noctur.core_given_up(e);
@@ -274,6 +293,7 @@ fn watch_lines(
         }
         if let Some(noctur) = noctur.upgrade() {
             noctur.read_tun_line(line);
+            noctur.read_port_line(line);
             noctur.providers.read(line);
         }
     }

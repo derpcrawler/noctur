@@ -42,6 +42,8 @@ pub use app::run;
 #[doc(hidden)]
 pub use page::SETTINGS_LIST;
 pub use picture::{Wish, draw, scroll_replay};
+#[doc(hidden)]
+pub use system::open_file;
 
 /// The library's options of this build (development or packaged), for the Windows test program
 /// (`examples/windows_paths.rs`).

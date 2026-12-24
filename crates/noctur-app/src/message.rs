@@ -35,11 +35,23 @@ pub fn describe(error: &Error, t: &Texts, support: Option<&str>) -> Option<Messa
         Error::ProfileRejected(reason) => with_support(message(t.profile_rejected, reason), support),
         Error::CheckTimedOut => message(t.core_failed, t.check_timed_out),
         Error::ProfileUnreadable(reason) => with_support(message(t.profile_unreadable, reason), support),
+        // A pipe has no folder that could be missing or closed: when it fails, its name is taken.
+        Error::CoreNotListening(reason) if cfg!(windows) => {
+            message(t.core_failed, format!("{}\n{reason}", t.core_pipe_taken))
+        }
         Error::CoreNotStarted(reason) | Error::CoreNotListening(reason) => message(t.core_failed, reason),
         Error::CoreExited(reason) => message(t.core_crashed, reason),
         Error::TunNotPermitted => message(t.tun_off, t.tun_not_permitted),
         Error::OlderVersionRuns => message(t.older_runs, t.older_runs_text),
         Error::NoProxyPort => message(t.no_port, t.no_port_text),
+        Error::ProxyPortClosed { port, reason } => {
+            let text = if reason.is_empty() {
+                t.port_closed_text.into()
+            } else {
+                format!("{}\n{reason}", t.port_closed_text)
+            };
+            message(&fill(t.port_closed, &[&port.to_string()]), text)
+        }
         Error::ModeForbidden => message(t.mode_forbidden, t.mode_forbidden_text),
         Error::NotALink => message(t.not_added, t.not_a_link),
         Error::DuplicateProfile => message(t.not_added, t.duplicate),
@@ -66,8 +78,20 @@ pub fn describe(error: &Error, t: &Texts, support: Option<&str>) -> Option<Messa
         Error::File(reason) => message(t.file_failed, reason),
         Error::NoInstaller => message(t.went_wrong, t.no_installer),
         Error::WrongChecksum => message(t.wrong_checksum, t.wrong_checksum_text),
+        Error::CoreNotProtected => message(t.core_not_authorized, t.core_not_authorized_text),
         Error::System(reason) => message(t.went_wrong, reason),
     }
+}
+
+/// There is no core to use as the system core.
+pub fn no_system_core(t: &Texts) -> Message {
+    let text = if cfg!(windows) { t.core_not_found_windows } else { t.core_not_found };
+    Message { title: t.core_missing.into(), text: text.into(), support: None }
+}
+
+pub fn describe_refused_core(path: &std::path::Path, t: &Texts) -> Message {
+    let text = format!("{}\n{}", t.system_core_unsafe_text, path.display());
+    Message { title: t.system_core_unsafe.into(), text, support: None }
 }
 
 /// Why the core switched the TUN off.

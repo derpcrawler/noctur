@@ -41,12 +41,11 @@ pub fn options() -> Options {
         Options::new(locations(SYSTEM, &home, settings.as_deref(), &executable), env!("CARGO_PKG_VERSION"));
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     options.older_endpoints = older_endpoints(SYSTEM, runtime.as_deref(), &options.locations.data);
-    // A stand-in for GitHub, for tests of the self-update on Windows, as 1.5's.
+    // A stand-in for GitHub. Any program of the user could name one for good, and the app then takes the
+    // updates it installs as administrator from there, so a published package has no such setting.
+    #[cfg(feature = "test-update-server")]
     if let Some(api) = std::env::var_os("NOCTUR_UPDATE_API") {
         options.github = api.to_string_lossy().trim_end_matches('/').to_owned();
-    }
-    if let Some(repository) = std::env::var_os("NOCTUR_UPDATE_REPO") {
-        options.update_repository = repository.to_string_lossy().into_owned();
     }
     options
 }

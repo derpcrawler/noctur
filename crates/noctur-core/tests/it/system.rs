@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use noctur_core::platform::tun_rights::TunRights;
 use noctur_core::{Error, Noctur};
 
 use super::fake::Fake;
@@ -51,17 +52,42 @@ async fn one_login_item_is_kept() {
 async fn tun_rights_go_to_the_core_in_use() {
     let (fake, mac) = (Fake::new(), Mac::new(&[]));
     let noctur = open(&fake, &mac).await;
-    let core = fake.program().display().to_string();
+    let folder = fake.program().parent().unwrap().display().to_string();
     let scripts = Arc::new(Mutex::new(Vec::new()));
     let seen = scripts.clone();
     mac.answer_scripts(move |script| {
         seen.lock().unwrap().push(script.to_owned());
         Err("0:1: execution error: User canceled. (-128)".into())
     });
-    assert!(!noctur.has_tun_rights().await);
+    assert_eq!(noctur.tun_rights().await, TunRights { in_use: false, other: false });
     assert_eq!(noctur.grant_tun_rights().await, Err(Error::Declined));
     let script = scripts.lock().unwrap().join("");
-    assert!(script.contains(&core) && script.ends_with("with administrator privileges"), "{script}");
+    assert!(script.contains(&folder) && script.ends_with("with administrator privileges"), "{script}");
+}
+
+// Guards against a core that stays a root program after Revoke Authorization: the built-in one while a
+// downloaded one is in use, or a downloaded one that is not in use.
+#[tokio::test]
+async fn revoking_takes_the_rights_from_every_core() {
+    let (fake, mac) = (Fake::new(), Mac::new(&[]));
+    let noctur = open(&fake, &mac).await;
+    let downloaded = ["v1.19.98", "v1.19.99"].map(|v| fake.path().join(format!("cores/mihomo-{v}")));
+    std::fs::create_dir(fake.path().join("cores")).unwrap();
+    for core in &downloaded {
+        std::fs::write(core, "core").unwrap();
+    }
+    let scripts = Arc::new(Mutex::new(Vec::new()));
+    let seen = scripts.clone();
+    mac.answer_scripts(move |script| {
+        seen.lock().unwrap().push(script.to_owned());
+        Ok(String::new())
+    });
+    noctur.revoke_tun_rights().await.unwrap();
+    let scripts = scripts.lock().unwrap();
+    assert_eq!(scripts.len(), 1, "one password prompt");
+    for core in downloaded.iter().chain([&fake.program()]) {
+        assert!(scripts[0].contains(core.to_str().unwrap()), "{}: {}", core.display(), scripts[0]);
+    }
 }
 
 // Guards against a core that goes on without the rights it was just given, so that TUN fails until the app

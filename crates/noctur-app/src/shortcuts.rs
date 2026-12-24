@@ -39,18 +39,26 @@ impl Shortcuts {
         Shortcuts { manager: GlobalHotKeyManager::new().ok(), registered: HashMap::new() }
     }
 
-    /// Replaces the shortcut of a setting. An empty text takes it away.
+    /// Replaces the shortcut of a setting. An empty text takes it away. The old one stays when the new one cannot
+    /// be registered.
     pub fn set(&mut self, key: &'static str, text: &str) -> Result<(), String> {
         let manager = self.manager.as_ref().ok_or("no shortcuts on this system")?;
-        if let Some(old) = self.registered.remove(key) {
+        let mut new = None;
+        if !text.is_empty() {
+            let hotkey = HotKey::from_str(text).map_err(|e| e.to_string())?;
+            if self.registered.get(key) == Some(&hotkey) {
+                return Ok(());
+            }
+            manager.register(hotkey).map_err(|e| e.to_string())?;
+            new = Some(hotkey);
+        }
+        let old = match new {
+            Some(hotkey) => self.registered.insert(key, hotkey),
+            None => self.registered.remove(key),
+        };
+        if let Some(old) = old {
             let _ = manager.unregister(old);
         }
-        if text.is_empty() {
-            return Ok(());
-        }
-        let hotkey = HotKey::from_str(text).map_err(|e| e.to_string())?;
-        manager.register(hotkey).map_err(|e| e.to_string())?;
-        self.registered.insert(key, hotkey);
         Ok(())
     }
 

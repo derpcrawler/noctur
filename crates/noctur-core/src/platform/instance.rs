@@ -5,9 +5,13 @@
 
 use std::fs::{File, TryLockError};
 use std::io;
+#[cfg(windows)]
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions};
 use tokio::sync::mpsc;
 
 use crate::paths::{Locations, Paths};
@@ -111,31 +115,83 @@ fn listen(paths: &Paths, opened: mpsc::UnboundedSender<String>) -> io::Result<Ta
 }
 
 #[cfg(windows)]
-async fn connect(paths: &Paths) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
-    tokio::net::windows::named_pipe::ClientOptions::new().open(paths.app_endpoint())
+async fn connect(paths: &Paths) -> io::Result<NamedPipeClient> {
+    use super::protected::{Account, account, owner_of};
+    use std::os::windows::io::AsHandle;
+    let open = |name: PathBuf| {
+        let pipe = ClientOptions::new().open(name)?;
+        // A link can hold the key to a subscription, so it goes to no pipe that another account has put there.
+        match owner_of(pipe.as_handle()).map(|id| account(&id)) {
+            Some(Account::Own | Account::System) => Ok(pipe),
+            _ => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        }
+    };
+    let (_, shared) = paths.shared_pipes();
+    open(paths.app_endpoint()).or_else(|e| open(shared).map_err(|_| e))
 }
 
+/// The app runs without the pipe while another program holds the name, and takes it once it is free: only
+/// later copies need it.
 #[cfg(windows)]
 fn listen(paths: &Paths, opened: mpsc::UnboundedSender<String>) -> io::Result<Task> {
-    use tokio::net::windows::named_pipe::ServerOptions;
+    async fn next_pipe(name: &Path, first: bool) -> NamedPipeServer {
+        loop {
+            match own_pipe(name, first) {
+                Ok(pipe) => return pipe,
+                Err(_) => tokio::time::sleep(REACH_PAUSE).await,
+            }
+        }
+    }
     let name = paths.app_endpoint();
-    let mut server = ServerOptions::new().first_pipe_instance(true).create(&name)?;
     Ok(Task::spawn(async move {
+        let mut server = next_pipe(&name, true).await;
         loop {
             let connected = server.connect().await;
             // The next copy needs a pipe of its own before this one is served.
-            let next = loop {
-                match ServerOptions::new().create(&name) {
-                    Ok(next) => break next,
-                    Err(_) => tokio::time::sleep(REACH_PAUSE).await,
-                }
-            };
+            let next = next_pipe(&name, false).await;
             let connection = std::mem::replace(&mut server, next);
             if connected.is_ok() {
                 tokio::spawn(receive(connection, opened.clone()));
             }
         }
     }))
+}
+
+/// A pipe that only the user's programs can open, also those without the administrator rights this copy has. It
+/// belongs to the user by name, as `connect` looks for; a program that runs as administrator would else leave it
+/// to the administrators.
+#[cfg(windows)]
+fn own_pipe(name: &Path, first: bool) -> io::Result<NamedPipeServer> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+
+    let id = super::protected::user_id().ok_or_else(io::Error::last_os_error)?;
+    let rights: Vec<u16> = format!("O:{id}D:P(A;;GRGW;;;{id})").encode_utf16().chain(Some(0)).collect();
+    let mut attributes = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: std::ptr::null_mut(),
+        bInheritHandle: 0,
+    };
+    // SAFETY: the text ends with a zero, and the descriptor made from it is freed after its only use.
+    unsafe {
+        let made = ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            rights.as_ptr(),
+            SDDL_REVISION_1,
+            &raw mut attributes.lpSecurityDescriptor,
+            std::ptr::null_mut(),
+        );
+        if made == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let pipe = ServerOptions::new()
+            .first_pipe_instance(first)
+            .create_with_security_attributes_raw(name, (&raw mut attributes).cast());
+        LocalFree(attributes.lpSecurityDescriptor);
+        pipe
+    }
 }
 
 #[cfg(all(test, unix))]

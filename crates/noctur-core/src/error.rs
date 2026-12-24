@@ -39,6 +39,10 @@ pub enum Error {
     /// System Proxy cannot work: the proxy port is 0.
     #[error("there is no proxy port")]
     NoProxyPort,
+    /// The core could not open the proxy port, most often since another program has it. The reason is the
+    /// core's, or empty.
+    #[error("the proxy port {port} is not open: {reason}")]
+    ProxyPortClosed { port: u16, reason: String },
     /// The subscription does not allow the global mode.
     #[error("the subscription does not allow this mode")]
     ModeForbidden,
@@ -76,6 +80,9 @@ pub enum Error {
     /// A downloaded file is not the one that was published, or changed before it was installed.
     #[error("the file does not match its SHA-256")]
     WrongChecksum,
+    /// macOS: the core gets no root rights, since other programs can change its file or its folder.
+    #[error("other programs can change the core")]
+    CoreNotProtected,
     /// Something the system or a release did not do as expected.
     #[error("{0}")]
     System(String),

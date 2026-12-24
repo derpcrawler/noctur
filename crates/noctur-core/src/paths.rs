@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct Locations {
-    /// "noctur", or another name for a development build. Names the core's pipe on Windows and the
+    /// "noctur", or another name for a development build. Names the pipes on Windows and the
     /// login items and tasks.
     pub name: String,
     /// Settings, profiles, logs and the core's work folder.
@@ -53,12 +53,22 @@ impl Paths {
     }
 
     /// Where a second copy of the app reaches the first one.
+    #[cfg(unix)]
     pub fn app_endpoint(&self) -> PathBuf {
-        if cfg!(windows) {
-            PathBuf::from(format!(r"\\.\pipe\{}-app", self.at.name))
-        } else {
-            self.core_endpoint.with_file_name("app.sock")
-        }
+        self.core_endpoint.with_file_name("app.sock")
+    }
+
+    /// Where a second copy of the app reaches the first one.
+    #[cfg(windows)]
+    pub fn app_endpoint(&self) -> PathBuf {
+        app_pipe(&users_name(&self.at))
+    }
+
+    /// The core's pipe and the app's as 1.6.0-beta.2 and before named them, the same for every account. A core
+    /// of such a version, or the app itself, can still run when this one starts.
+    #[cfg(windows)]
+    pub fn shared_pipes(&self) -> (PathBuf, PathBuf) {
+        (core_pipe(&self.at.name), app_pipe(&self.at.name))
     }
 
     pub fn data(&self) -> &Path {
@@ -139,16 +149,39 @@ impl Paths {
 
 #[cfg(windows)]
 fn core_endpoint(at: &Locations) -> io::Result<PathBuf> {
+    Ok(core_pipe(&users_name(at)))
+}
+
+/// Pipes have no folders that belong to a user, and two accounts can be signed in at the same time, each with a
+/// Noctur of its own. So the names hold the id of the account.
+#[cfg(windows)]
+fn users_name(at: &Locations) -> String {
+    match crate::platform::protected::user_id() {
+        Some(id) => format!("{}-{id}", at.name),
+        None => at.name.clone(),
+    }
+}
+
+#[cfg(windows)]
+fn core_pipe(name: &str) -> PathBuf {
     // Another name than 1.5's, so that its core is not taken for a leftover of this version.
-    Ok(PathBuf::from(format!(r"\\.\pipe\{}-core\mihomo", at.name)))
+    PathBuf::from(format!(r"\\.\pipe\{name}-core\mihomo"))
+}
+
+#[cfg(windows)]
+fn app_pipe(name: &str) -> PathBuf {
+    PathBuf::from(format!(r"\\.\pipe\{name}-app"))
 }
 
 /// The core makes its socket usable by every account, so the folder around it is what keeps the others
-/// out. It is in the data folder, or in the user's temporary folder when that path is too long.
+/// out. It is in the data folder, or in the temporary folder when that path is too long; Linux has one
+/// temporary folder for all users, so the name there holds the user's number.
 #[cfg(unix)]
 fn core_endpoint(at: &Locations) -> io::Result<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
-    let socket = [at.data.join("run"), at.temporary.join(format!("{}-run", at.name))]
+    // SAFETY: geteuid has no arguments and cannot fail.
+    let user = unsafe { libc::geteuid() };
+    let socket = [at.data.join("run"), at.temporary.join(format!("{}-run-{user}", at.name))]
         .into_iter()
         .map(|folder| folder.join("core.sock"))
         .find(|socket| socket.as_os_str().as_bytes().len() <= SOCKET_PATH_MAX)
@@ -215,12 +248,15 @@ mod tests {
         assert!(Paths::prepare(locations(&data, dir.path())).is_err());
     }
 
-    // Guards against a core that cannot start because the user's home folder has a long path.
+    // Guards against a core that cannot start because the user's home folder has a long path, or because
+    // another user of the computer with such a path has taken the place in the shared temporary folder.
     #[test]
     fn a_long_data_path_moves_the_socket() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("x".repeat(90));
         let paths = Paths::prepare(locations(&data, dir.path())).unwrap();
-        assert_eq!(paths.core_endpoint(), dir.path().join("noctur-test-run/core.sock"));
+        // SAFETY: geteuid has no arguments and cannot fail.
+        let folder = format!("noctur-test-run-{}", unsafe { libc::geteuid() });
+        assert_eq!(paths.core_endpoint(), dir.path().join(folder).join("core.sock"));
     }
 }

@@ -1,5 +1,7 @@
 //! What the library tells the interface without being asked.
 
+use std::path::PathBuf;
+
 use crate::error::Error;
 use crate::update::UpdateStep;
 
@@ -11,8 +13,13 @@ pub enum Event {
     ProvidersReady,
     /// The core is stopped and stays so: it crashed too often, or a start that no caller waits for failed.
     CoreFailed(Error),
+    /// Windows: the system core the user chose is not started, since any program can change it. Noctur's own
+    /// runs instead.
+    SystemCoreRefused(PathBuf),
     /// The core has no TUN although it was asked for one, so the TUN was switched off.
     TunSwitchedOff(TunProblem),
+    /// System Proxy was on and has no port to point at any more, or none after a start, so it was switched off.
+    SystemProxySwitchedOff(Error),
     /// The list of profiles, or the one in use.
     ProfilesChanged,
     AppSettingsChanged,

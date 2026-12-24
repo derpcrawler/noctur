@@ -21,6 +21,8 @@ pub struct Limits {
     /// The pause before a config whose TUN did not start is applied once more. An adapter or address of
     /// the previous core can still be in use.
     pub tun_retry: Duration,
+    /// How long nothing more is typed before a setting that needs a reload gets one.
+    pub typing: Duration,
     /// Before the system proxy is tried again while the computer is offline.
     pub offline_retry: Duration,
     /// After a wake: the pause before the recovery, and the longest wait for a network.
@@ -31,6 +33,8 @@ pub struct Limits {
     /// From the first ready core to the first look for subscriptions that are due, and between two looks.
     pub first_update_check: Duration,
     pub update_check: Duration,
+    /// How long a subscription is left alone after its update failed: once, twice, and every time after that.
+    pub update_pauses: [Duration; 3],
     /// All of the shutdown, then the wait for the core to go after SIGKILL.
     pub shutdown: Duration,
     pub kill: Duration,
@@ -57,12 +61,14 @@ impl Default for Limits {
             crashes: 10,
             crash_window: seconds(10 * 60),
             tun_retry: seconds(2),
+            typing: seconds(1),
             offline_retry: seconds(5),
             wake_pause: seconds(3),
             wake_network: seconds(30),
             network_check: None,
             first_update_check: seconds(10),
             update_check: seconds(60),
+            update_pauses: [seconds(5 * 60), seconds(15 * 60), seconds(60 * 60)],
             shutdown: seconds(4),
             kill: Duration::from_millis(500),
         }

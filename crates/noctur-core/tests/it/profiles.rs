@@ -222,6 +222,26 @@ async fn a_good_profile_starts_a_core_that_was_down() {
     assert_eq!(noctur.profiles().current.as_deref(), Some("sub"));
 }
 
+// Guards against "Separate Work Directory per Profile" with which no profile can be chosen or added: the core
+// refuses to reload a config from outside the folder it was started in, so another folder needs a restart.
+#[tokio::test]
+async fn a_profile_with_its_own_work_folder_gets_a_core_started_there() {
+    let fake = Fake::new();
+    fake.write_data("config.yaml", "sysProxy: {enable: true}\ndiffWorkDir: true\n");
+    let list = "current: used\nitems:\n  - {id: used, type: local, name: A}\n  - {id: other, type: local, name: B}\n";
+    fake.write_data("profile.yaml", list);
+    let noctur = fake.open().await;
+    noctur.start_core().await.unwrap().await.unwrap().unwrap();
+    fake.answers(json!({"PUT /configs": {"status": 400, "body": {"message": "path is not subpath"}}}));
+    noctur.select_profile("other").await.unwrap();
+    assert_eq!((fake.started().len(), fake.alive(), fake.reloads()), (2, 1, 0));
+
+    // In the same folder a reload is enough.
+    fake.answers(json!({}));
+    noctur.set_profile_text("other", "proxies: []\n").await.unwrap();
+    assert_eq!((fake.started().len(), fake.reloads()), (2, 1));
+}
+
 // Guards against a removed profile that stays in use, and files it leaves behind: in 1.5 the work folder
 // of the profile in use stayed after a reload, and its rule changes stay for good.
 #[tokio::test]
@@ -323,4 +343,76 @@ async fn a_refused_subscription_is_not_kept() {
     assert_eq!(files(), before);
     fake.answers(json!({}));
     noctur.add_subscription(from(&server)).await.unwrap();
+}
+
+// Guards against a redirect that tells another server the address of the subscription, which is its secret, and
+// against a panel with a device limit that refuses everyone who comes to it by way of a short link.
+#[tokio::test]
+async fn a_redirect_brings_the_device_and_not_the_address() {
+    let next = Server::start(|_| Response::new(200, PROFILE)).await;
+    let elsewhere = next.address.replace("127.0.0.1", "localhost") + "/file";
+    let server = Server::start(move |_| Response::new(302, "").header("location", elsewhere.as_str())).await;
+    let fake = Fake::new();
+    let noctur = fake.open().await;
+    let id = noctur.add_subscription(from(&server)).await.unwrap();
+    assert_eq!(noctur.profile_text(&id).unwrap(), PROFILE);
+    let asked = next.requests();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].header("referer").is_none() && asked[0].header("x-hwid").is_some());
+    assert_eq!(asked[0].header("user-agent"), Some("noctur/1.6.0"));
+}
+
+// Guards against a redirect without end.
+#[tokio::test]
+async fn redirects_end() {
+    let server = Server::start(|_| Response::new(302, "").header("location", "/sub")).await;
+    let fake = Fake::new();
+    let noctur = fake.open().await;
+    let result = noctur.add_subscription(from(&server)).await;
+    assert!(matches!(result, Err(Error::Download(DownloadProblem::Other(_)))), "{result:?}");
+    assert_eq!(server.requests().len(), 11);
+}
+
+// Guards against a log that gives the subscription away to whoever gets to read it: its address is its
+// secret, and a failed download names the address.
+#[tokio::test]
+async fn the_address_of_a_subscription_stays_out_of_the_log() {
+    let fake = Fake::new();
+    let list = "items:\n  - {id: sub, type: remote, name: Sub, interval: 60, url: \"http://127.0.0.1:1/sub/secret?token=secret\"}\n";
+    fake.write_data("profile.yaml", list);
+    let noctur = fake.open().await;
+    noctur.start_core().await.unwrap();
+    let log = || {
+        let files = std::fs::read_dir(fake.data().join("logs")).unwrap().flatten();
+        files.map(|file| std::fs::read_to_string(file.path()).unwrap()).collect::<String>()
+    };
+    eventually("the failed update", || log().contains("updating sub failed")).await;
+    assert!(log().contains("127.0.0.1") && !log().contains("secret"), "{}", log());
+}
+
+// Guards against a subscription that has ended being asked for at every look, for which a panel can block the
+// address; and against its pause holding up the user, or a new connection that may reach the server.
+#[tokio::test]
+async fn a_failing_subscription_is_asked_for_less_and_less() {
+    let server = Server::start(|_| Response::new(404, "")).await;
+    let fake = Fake::new();
+    with_two_profiles(&fake, &server).await.shut_down().await;
+    let mut options = fake.options();
+    let hour = Duration::from_secs(60 * 60);
+    options.limits.update_pauses = [Duration::from_millis(100), hour, hour];
+    let noctur = Noctur::open(options).await.unwrap();
+    let asked = || server.requests().len();
+    let still = async |count: usize| {
+        eventually("the next request", || asked() >= count).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(asked(), count);
+    };
+    noctur.start_core().await.unwrap();
+    still(2).await;
+    assert!(noctur.update_subscription("sub").await.is_err());
+    still(3).await;
+    noctur.connect().await.unwrap();
+    still(5).await;
+    noctur.disconnect().await.unwrap();
+    still(7).await;
 }

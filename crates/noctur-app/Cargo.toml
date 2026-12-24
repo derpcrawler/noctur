@@ -19,6 +19,8 @@ frame-log = []
 # The packaged app (src/release.rs): its real name, places, commands and the TUN. Only the packaging scripts
 # turn it on; without it every build is a development build (src/development.rs).
 release = []
+# Takes the update server from the environment, for tests of the update. Never in a published package.
+test-update-server = []
 
 [dependencies]
 base64 = "0.23"
@@ -48,6 +50,8 @@ unicode-segmentation = "1"
 [target.'cfg(windows)'.dependencies]
 # Windows's notifications (WinRT toasts), from the makers of tray-icon.
 tauri-winrt-notification = "0.8"
+# Explorer's COM objects, to open links with the user's ordinary rights; the same version as the line above uses.
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Variant", "Win32_UI_Shell"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

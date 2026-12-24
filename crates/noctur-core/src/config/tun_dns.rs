@@ -11,6 +11,8 @@
 //!
 //! With the TUN off /etc/resolv.conf holds the network's own DNS, and the config stays as it is.
 
+use std::collections::HashSet;
+
 use crate::yaml::{Map, Node};
 
 /// Plain servers that do not make macOS switch to their encrypted DNS, which would bypass the tunnel.
@@ -61,10 +63,11 @@ fn replace_system(servers: &mut Vec<Node>) {
         return;
     }
     let mut out: Vec<Node> = Vec::new();
+    let mut seen = HashSet::new();
     for server in servers.drain(..) {
         let replacement = if is_system(&server) { STAND_IN.map(Node::from).to_vec() } else { vec![server] };
         for server in replacement {
-            if !out.contains(&server) {
+            if seen.insert(server.clone()) {
                 out.push(server);
             }
         }

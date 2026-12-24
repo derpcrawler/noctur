@@ -21,6 +21,8 @@ const IPV6: &str = "api6.ipify.org";
 const FALLBACK: &str = "ipinfo.io";
 const PROXIED: &str = "api-ipv4.ip.sb";
 const PROXIED_IPV6: &str = "api-ipv6.ip.sb";
+/// The largest answer that is read. A real one has about a kilobyte.
+const MAX_BYTES: usize = 64 * 1024;
 
 pub fn rules(profile: &Map) -> Vec<String> {
     let mut rules: Vec<String> =
@@ -101,7 +103,11 @@ fn no_address() -> LookupError {
 async fn text(http: &Client, url: &str, seconds: u64) -> Result<String, LookupError> {
     let failed = |e: reqwest::Error| LookupError(crate::http::describe(&e));
     let request = http.get(url).timeout(Duration::from_secs(seconds));
-    request.send().await.and_then(|r| r.error_for_status()).map_err(failed)?.text().await.map_err(failed)
+    let answer = request.send().await.and_then(|r| r.error_for_status()).map_err(failed)?;
+    let too_long = || LookupError("the answer is too long".into());
+    let body =
+        crate::profile::capped(answer, MAX_BYTES).await.map_err(|e| e.map_or_else(too_long, failed))?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 async fn json(http: &Client, url: &str, seconds: u64) -> Result<Value, LookupError> {
@@ -173,6 +179,23 @@ fn flag(code: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Guards against a lookup service filling the memory with an endless answer.
+    #[tokio::test]
+    async fn a_long_answer_is_refused() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut stream = listener.accept().await.unwrap().0;
+            let _ = stream.read(&mut [0; 4096]).await;
+            // Without a length: the answer ends with the connection.
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n").await;
+            let _ = stream.write_all(&[b' '; 100 * 1024]).await;
+        });
+        let http = crate::http::client(None).unwrap();
+        assert_eq!(text(&http, &url, 10).await, Err(LookupError("the answer is too long".into())));
+    }
 
     // Guards against an error answer shown as an address, and the fallback's raw codes shown as names.
     #[test]

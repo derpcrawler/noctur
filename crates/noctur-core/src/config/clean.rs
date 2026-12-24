@@ -5,7 +5,40 @@ use super::ports::PORT_KEYS;
 use crate::settings::app::AppSettings;
 use crate::yaml::{Map, Node};
 
+/// An address or a range as the core takes it: "192.168.1.5" becomes "192.168.1.5/32", as the core refuses
+/// an address by itself. None for anything else.
+pub fn address_range(text: &str) -> Option<String> {
+    let text = text.trim();
+    let (address, bits) = text.split_once('/').map_or((text, None), |(address, bits)| (address, Some(bits)));
+    let address: std::net::IpAddr = address.parse().ok()?;
+    let most = if address.is_ipv4() { 32 } else { 128 };
+    let bits = match bits {
+        Some(bits) => bits.parse::<u8>().ok().filter(|bits| *bits <= most)?,
+        None => most,
+    };
+    Some(format!("{address}/{bits}"))
+}
+
+/// Writes the addresses in a list as ranges. What is neither stays, for the core to name.
+fn ranges(map: &mut Map, key: &str) {
+    for item in map.get_mut(key).and_then(Node::as_seq_mut).into_iter().flatten() {
+        if let Some(range) = item.as_str().and_then(address_range) {
+            *item = range.into();
+        }
+    }
+}
+
 pub fn clean(config: &mut Map, app: &AppSettings) {
+    for key in ["lan-allowed-ips", "lan-disallowed-ips", "skip-auth-prefixes"] {
+        ranges(config, key);
+    }
+    if let Some(tun) = config.map_mut("tun") {
+        ranges(tun, "route-exclude-address");
+    }
+    if let Some(sniffer) = config.map_mut("sniffer") {
+        ranges(sniffer, "skip-dst-address");
+        ranges(sniffer, "skip-src-address");
+    }
     lan(config);
     switches(config);
     for key in PORT_KEYS.into_iter().chain(["keep-alive-idle", "keep-alive-interval"]) {

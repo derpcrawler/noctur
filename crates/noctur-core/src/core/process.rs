@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
 
-use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep_until, timeout};
 
-use super::log::Log;
+use super::log::{Log, MOST_LINE};
 use super::supervisor::killed;
 use crate::limits::{Limits, StopLimits};
 
@@ -222,9 +222,28 @@ fn describe(status: ExitStatus) -> String {
 async fn read_lines(output: impl AsyncRead + Unpin, log: Arc<Log>, on_line: impl Fn(&str)) {
     let mut output = BufReader::new(output);
     let mut line = Vec::new();
-    while output.read_until(b'\n', &mut line).await.is_ok_and(|read| read > 0) {
+    while read_line(&mut output, &mut line).await.is_ok_and(|read| read) {
         log.write(&line);
         on_line(String::from_utf8_lossy(&line).trim_end());
-        line.clear();
+    }
+}
+
+/// Reads the next line; false at the end. Of a line longer than the log takes the rest is dropped, so that it
+/// neither fills the memory nor passes for a line of its own.
+async fn read_line(output: &mut (impl AsyncBufRead + Unpin), line: &mut Vec<u8>) -> io::Result<bool> {
+    line.clear();
+    loop {
+        let part = output.fill_buf().await?;
+        if part.is_empty() {
+            return Ok(!line.is_empty());
+        }
+        let end = part.iter().position(|byte| *byte == b'\n');
+        let read = end.map_or(part.len(), |end| end + 1);
+        let room = (MOST_LINE + 1).saturating_sub(line.len());
+        line.extend_from_slice(&part[..read.min(room)]);
+        output.consume(read);
+        if end.is_some() {
+            return Ok(true);
+        }
     }
 }

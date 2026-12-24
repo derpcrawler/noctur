@@ -482,13 +482,14 @@ fn frame_rate(m: &Model) -> Row<'_> {
 /// A field for a number or a list, with its unit after it.
 pub(super) fn typed<'a>(m: &Model, which: Typed, text: &'a str, unit: &'a str, width: f32) -> View<'a> {
     let look = m.look;
+    let ranges = matches!(which, Typed::LanAllowed | Typed::LanDenied | Typed::SkipAuthentication);
     let field = super::form::text_field(
         m,
         "",
         text,
         Some(move |text| Action::Type(which, text)),
         Some(width),
-        false,
+        ranges && !crate::drafts::are_ranges(text),
         32.0,
     );
     let unit = label(unit).size(13.0, 18.0).color(look.fg3);

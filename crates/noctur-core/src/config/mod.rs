@@ -7,4 +7,7 @@ pub mod ports;
 pub mod rules;
 mod tun_dns;
 
-pub use generate::{Generated, LogLevel, Sources, generate, keep_providers_off_the_config, main_group};
+pub use clean::address_range;
+pub use generate::{
+    Generated, LogLevel, Sources, generate, is_local_address, keep_providers_apart, main_group,
+};

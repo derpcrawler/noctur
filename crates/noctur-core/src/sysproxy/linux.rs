@@ -48,6 +48,10 @@ async fn kde_write(noctur: &Noctur, tool: &str, values: &[(&str, &str)]) -> Resu
 pub(super) async fn set(noctur: &Noctur, target: &Target) -> Result<(), Error> {
     let gnome = set_gnome(noctur, target).await;
     let Some((_, write)) = kde_tools() else { return gnome };
+    // KDE can be without GSettings, and its own programs do not need it.
+    if let Err(e) = gnome {
+        noctur.log.note("System proxy", &format!("not set in GSettings: {e}"));
+    }
     match target {
         Target::Proxy { host, port, bypass } => {
             let (web, socks) = (format!("http://{host} {port}"), format!("socks://{host} {port}"));
@@ -86,9 +90,16 @@ async fn set_gnome(noctur: &Noctur, target: &Target) -> Result<(), Error> {
 }
 
 pub(super) async fn clear(noctur: &Noctur, ours: &Ours) -> Result<(), Error> {
-    // A desktop without GSettings has nothing to take back there.
+    // A desktop without GSettings has nothing to take back there. A failure there does not keep KDE's proxy
+    // on, and is still told, so that the next start tries again.
     let gnome = clear_gnome(noctur, ours).await;
-    let Some((read, write)) = kde_tools() else { return gnome };
+    match kde_tools() {
+        Some((read, write)) => clear_kde(noctur, ours, read, write).await.and(gnome),
+        None => gnome,
+    }
+}
+
+async fn clear_kde(noctur: &Noctur, ours: &Ours, read: &str, write: &str) -> Result<(), Error> {
     let read = |key: &'static str| async move {
         run(noctur, read, &["--file", "kioslaverc", "--group", KDE_GROUP, "--key", key]).await
     };
@@ -122,6 +133,10 @@ async fn clear_gnome(noctur: &Noctur, ours: &Ours) -> Result<(), Error> {
     };
     if is_ours {
         run(noctur, "gsettings", &["set", GNOME, "mode", "'none'"]).await?;
+        // The tool reports no error when the service that writes for it is away, as at the end of a session.
+        if read(GNOME.into(), "mode").await? != "none" {
+            return Err(Error::System("the desktop did not take the change of the proxy".into()));
+        }
     }
     Ok(())
 }

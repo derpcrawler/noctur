@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use crate::error::Error;
 use crate::noctur::Noctur;
@@ -26,8 +27,13 @@ impl Noctur {
         self.shutdown
             .get_or_init(|| async {
                 let proxy = async {
-                    if let Err(e) = self.set_system_proxy(false).await {
+                    while let Err(e) = self.set_system_proxy(false).await {
                         self.log.note("Shutdown", &format!("switching the system proxy off failed: {e}"));
+                        // At the end of a Linux session the desktop's settings are away for a moment.
+                        if !cfg!(target_os = "linux") {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(300)).await;
                     }
                 };
                 let steps = async { tokio::join!(proxy, self.supervisor.stop_core()) };

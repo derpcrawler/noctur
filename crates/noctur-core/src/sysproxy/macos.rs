@@ -46,27 +46,42 @@ async fn services(noctur: &Noctur) -> Result<Vec<String>, Error> {
         .collect())
 }
 
+/// Sets every service, also past one that refuses. That is an error only when the refusing service has an
+/// address, so that traffic goes through it, or when no service took the proxy.
 pub(super) async fn set(noctur: &Noctur, target: &Target) -> Result<(), Error> {
+    let (mut taken, mut in_use, mut unused) = (false, None, None);
     for service in services(noctur).await? {
-        match target {
-            Target::Proxy { host, port, bypass } => {
-                for kind in PROXIES {
-                    networksetup(noctur, &[kind.write, &service, host, &port.to_string()]).await?;
-                }
-                let mut args = vec!["-setproxybypassdomains", &service];
-                args.extend(bypass.iter().map(String::as_str));
-                if bypass.is_empty() {
-                    args.push("Empty");
-                }
-                networksetup(noctur, &args).await?;
-                // A PAC script would be used in place of the proxy.
-                networksetup(noctur, &[PAC_SWITCH, &service, "off"]).await?;
+        let Err(e) = set_service(noctur, &service, target).await else {
+            taken = true;
+            continue;
+        };
+        noctur.log.note("System proxy", &format!("{service} refuses it: {e}"));
+        let info = networksetup(noctur, &["-getinfo", &service]).await.unwrap_or_default();
+        let has_address = !matches!(value(&info, "IP address"), "" | "none");
+        *(if has_address { &mut in_use } else { &mut unused }) = Some(e);
+    }
+    in_use.or(unused.filter(|_| !taken)).map_or(Ok(()), Err)
+}
+
+async fn set_service(noctur: &Noctur, service: &str, target: &Target) -> Result<(), Error> {
+    match target {
+        Target::Proxy { host, port, bypass } => {
+            for kind in PROXIES {
+                networksetup(noctur, &[kind.write, service, host, &port.to_string()]).await?;
             }
-            Target::Pac { url } => {
-                networksetup(noctur, &[PAC_WRITE, &service, url]).await?;
-                for kind in PROXIES {
-                    networksetup(noctur, &[kind.switch, &service, "off"]).await?;
-                }
+            let mut args = vec!["-setproxybypassdomains", service];
+            args.extend(bypass.iter().map(String::as_str));
+            if bypass.is_empty() {
+                args.push("Empty");
+            }
+            networksetup(noctur, &args).await?;
+            // A PAC script would be used in place of the proxy.
+            networksetup(noctur, &[PAC_SWITCH, service, "off"]).await?;
+        }
+        Target::Pac { url } => {
+            networksetup(noctur, &[PAC_WRITE, service, url]).await?;
+            for kind in PROXIES {
+                networksetup(noctur, &[kind.switch, service, "off"]).await?;
             }
         }
     }

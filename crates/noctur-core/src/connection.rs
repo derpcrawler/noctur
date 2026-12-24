@@ -39,20 +39,32 @@ impl Noctur {
     pub async fn disconnect(self: &Arc<Self>) -> Result<(), Error> {
         self.connection.disconnects.fetch_add(1, Ordering::SeqCst);
         let _turn = self.connection.queue.lock().await;
+        let had_tun = self.core_settings().tun();
         let proxy = self.app_settings().proxy_mode();
-        let result = async {
-            // With both on, the second step reloads for both.
-            if self.core_settings().tun() {
-                self.set_method(Method::Tun, false, !proxy).await?;
-            }
-            if proxy {
-                self.set_method(Method::SysProxy, false, true).await?;
-            }
-            Ok(())
+        // With both on, the second step reloads for both. It is taken also when the first one fails.
+        let mut result = Ok(());
+        if had_tun {
+            result = self.set_method(Method::Tun, false, !proxy).await;
         }
-        .await;
+        if proxy {
+            result = result.and(self.set_method(Method::SysProxy, false, true).await);
+        }
+        self.end_refused_tun(had_tun, &result).await;
         self.note_connection();
         result
+    }
+
+    /// The core keeps its old config, with the TUN on, when it refuses the one without it or none can be made
+    /// from the profile. The TUN goes off by itself then, without anything of the profile, and with the core
+    /// when the core does not do that either: Noctur shows Disconnected, so no traffic may go on through it.
+    async fn end_refused_tun(self: &Arc<Self>, had_tun: bool, result: &Result<(), Error>) {
+        if had_tun && result.is_err() && !self.core_settings().tun() && self.core_is_running() {
+            let off = serde_json::json!({"tun": {"enable": false}});
+            if self.api.patch_config(off).await.is_err() {
+                self.stop_core().await;
+                self.proxy_follows_core(false).await;
+            }
+        }
     }
 
     /// Switches one method by itself, as Settings and shortcuts do. A method that does not come on is off
@@ -62,6 +74,7 @@ impl Noctur {
             self.connection.disconnects.fetch_add(1, Ordering::SeqCst);
         }
         let _turn = self.connection.queue.lock().await;
+        let had_tun = self.core_settings().tun();
         let mut result = if on { self.method_works(method) } else { Ok(()) };
         if result.is_ok() {
             result = self.set_method(method, on, true).await;
@@ -69,6 +82,7 @@ impl Noctur {
                 let _ = self.set_method(method, false, true).await;
             }
         }
+        self.end_refused_tun(had_tun || method == Method::Tun, &result).await;
         self.note_connection();
         result
     }
@@ -78,7 +92,9 @@ impl Noctur {
     pub async fn change_method(self: &Arc<Self>, to: Method) -> Result<(), Error> {
         let seen = self.connection.disconnects();
         let _turn = self.connection.queue.lock().await;
+        let had_tun = self.core_settings().tun();
         let result = self.swap_method(to, seen).await;
+        self.end_refused_tun(had_tun || to == Method::Tun, &result).await;
         self.note_connection();
         result
     }
@@ -89,10 +105,15 @@ impl Noctur {
         if from == to {
             return Ok(());
         }
-        let connected = match from {
+        let on = match from {
             Method::Tun => self.core_settings().tun(),
             Method::SysProxy => self.app_settings().proxy_mode(),
         };
+        let connected = on && self.core_is_running();
+        if on && !connected {
+            // Shown as disconnected, since no core runs: only the choice is saved, and nothing starts.
+            self.set_method(from, false, false).await?;
+        }
         if connected && still_wanted() {
             self.method_works(to)?;
             // The reload comes with the next step: the new method, the old one coming back, or a reload
@@ -141,11 +162,12 @@ impl Noctur {
                 // The port opens with the reload, before the system points at it.
                 self.change_app_settings(&patch("proxyMode: true"))?;
                 self.reload_or_start().await?;
-                if writes { self.set_system_proxy(true).await } else { Ok(()) }
+                if writes { self.set_system_proxy(true).await } else { self.proxy_port_is_open().await }
             }
             (Method::SysProxy, false) => {
-                let cleared = if writes { self.set_system_proxy(false).await } else { Ok(()) };
+                // Saved first, so that a core that comes up meanwhile does not point the system here again.
                 self.change_app_settings(&patch("proxyMode: false"))?;
+                let cleared = if writes { self.set_system_proxy(false).await } else { Ok(()) };
                 if reload {
                     self.reload_or_start().await?;
                 }

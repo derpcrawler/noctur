@@ -74,6 +74,8 @@ async fn a_core_is_downloaded_installed_and_used() {
     let noctur = open(&fake, &mac, &github).await;
     let release = noctur.latest_core().await.unwrap();
 
+    // Left by a download that was cut off.
+    fake.write_data("tmp/core-1/mihomo", "");
     mac.answer_scripts(|_| Err("execution error: User canceled. (-128)".into()));
     assert_eq!(noctur.download_core(&release).await, Err(Error::Declined));
     assert_eq!((leftovers(&fake), noctur.app_settings().downloaded_core()), (0, None));
@@ -106,6 +108,11 @@ async fn a_core_is_downloaded_installed_and_used() {
     assert_eq!(versions.active.as_deref(), Some(VERSION));
     assert_eq!(versions.built_in.as_deref(), Some("v1.19.35"));
     assert!(noctur.core_is_running());
+    // A core that refuses the config does not become the one in use while the other goes on.
+    fake.script(json!({"check_code": 1, "check_output": "level=error msg=\"no\"\n"}));
+    assert!(matches!(noctur.use_core(None).await, Err(Error::ProfileRejected(_))));
+    assert_eq!(noctur.core_versions().await.active.as_deref(), Some(VERSION));
+    fake.script(json!({}));
     noctur.use_core(None).await.unwrap();
     assert_eq!(noctur.core_versions().await.active, None);
     assert!(matches!(noctur.use_core(Some("v9.9.9")).await, Err(Error::CoreMissing(_))));

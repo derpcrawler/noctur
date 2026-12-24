@@ -8,7 +8,10 @@ use iced::{Alignment, Length, Padding};
 use super::form::text_field;
 use super::settings::{Row, button, rows_card};
 use super::{HEADER, View, icon_button, scroll_bar};
-use crate::drafts::{Draft, Sheet, is_cidr, is_dns_server, is_domain_pattern, problems};
+use crate::drafts::{
+    Draft, Sheet, are_ports, is_cidr, is_dns_server, is_domain_pattern, is_host_target, is_range,
+    is_sniffer_range, problems,
+};
 use crate::model::{Action, DraftChange, Model, Page, Value};
 use crate::ui::icon::{Icon, icon};
 use crate::ui::press::press;
@@ -383,7 +386,7 @@ fn tun<'a>(m: &'a Model, d: &'a Draft) -> Vec<Row<'a>> {
     let mtu = d.text("mtu").trim();
     rows.push(text(m, d, "MTU", "mtu", "", 100.0, mtu.is_empty() || mtu.parse::<u16>().is_ok(), on));
     rows.push(text(m, d, t.dns_hijack, "dns-hijack", "", 440.0, true, on));
-    rows.push(list(m, d, Some(t.exclude_networks), "route-exclude-address", t.example_network, |_| true, on));
+    rows.push(list(m, d, Some(t.exclude_networks), "route-exclude-address", t.example_network, is_range, on));
     rows
 }
 
@@ -498,7 +501,15 @@ fn dns_more<'a>(m: &'a Model, d: &'a Draft) -> Vec<Row<'a>> {
         flag(m, d, t.custom_hosts, "use-hosts", on),
     ];
     if d.flag("use-hosts") {
-        rows.push(pairs(m, d, None, "hosts", (t.domain, t.hosts_commas), (is_domain_pattern, |_| true), on));
+        rows.push(pairs(
+            m,
+            d,
+            None,
+            "hosts",
+            (t.domain, t.hosts_commas),
+            (is_domain_pattern, is_host_target),
+            on,
+        ));
     }
     rows
 }
@@ -511,12 +522,12 @@ fn sniffer<'a>(m: &'a Model, d: &'a Draft) -> Vec<Row<'a>> {
         flag(m, d, t.override_destination, "override-destination", on),
         flag(m, d, t.sniff_mapping, "force-dns-mapping", on),
         flag(m, d, t.sniff_pure_ip, "parse-pure-ip", on),
-        text(m, d, t.http_ports, "HTTP", t.ports_hint, 440.0, true, on),
-        text(m, d, t.tls_ports, "TLS", t.ports_hint, 440.0, true, on),
-        text(m, d, t.quic_ports, "QUIC", t.ports_hint, 440.0, true, on),
+        text(m, d, t.http_ports, "HTTP", t.ports_hint, 440.0, are_ports(d.text("HTTP")), on),
+        text(m, d, t.tls_ports, "TLS", t.ports_hint, 440.0, are_ports(d.text("TLS")), on),
+        text(m, d, t.quic_ports, "QUIC", t.ports_hint, 440.0, are_ports(d.text("QUIC")), on),
         list(m, d, Some(t.skip_domains), "skip-domain", t.example_push, |_| true, on),
         list(m, d, Some(t.force_domains), "force-domain", t.example_domain, |_| true, on),
-        list(m, d, Some(t.skip_destinations), "skip-dst-address", t.example_cidr, |_| true, on),
-        list(m, d, Some(t.skip_sources), "skip-src-address", t.example_cidr, |_| true, on),
+        list(m, d, Some(t.skip_destinations), "skip-dst-address", t.example_cidr, is_sniffer_range, on),
+        list(m, d, Some(t.skip_sources), "skip-src-address", t.example_cidr, is_sniffer_range, on),
     ]
 }

@@ -14,6 +14,7 @@ use noctur_core::api::{Group, Stream, Traffic};
 use noctur_core::deep_link::DeepLink;
 use noctur_core::platform::instance::{First, Instance};
 use noctur_core::platform::relaunch::wait_for_previous;
+use noctur_core::platform::tun_rights::TunRights;
 use noctur_core::profile::NewSubscription;
 use noctur_core::settings::app::Method;
 use noctur_core::settings::core::Mode;
@@ -27,6 +28,7 @@ use crate::addresses::Lookup;
 use crate::lang::fill;
 use crate::menu_bar::MenuBar;
 use crate::message::{self, Message as Words};
+use crate::model::Opened;
 use crate::model::{
     Action, Busy, Change, EditorChange, Folder, Form, GroupFields, GroupView, Menu, Model, Page, Pick,
     Purpose, Question, RuleChange, Side, Toast, Typed, UpdateLine, UpdatePhase, Value, ViewChange, end,
@@ -143,13 +145,13 @@ enum Message {
     },
     GeoUpdated(Result<(), Error>),
     /// The editor's text, or why it could not be read.
-    EditorRead(crate::editor::Kind, Result<String, String>),
+    EditorRead(Opened, crate::editor::Kind, Result<String, String>),
     /// The problems the schema check found in this text of the editor.
-    EditorChecked(String, Vec<crate::editor::Problem>),
-    EditorSaved(Result<(), Error>),
+    EditorChecked(Opened, String, Vec<crate::editor::Problem>),
+    EditorSaved(Opened, Result<(), Error>),
     /// Whether the window fills the screen, for Windows's caption button.
     Maximized(bool),
-    RulesSaved(Result<(), Error>),
+    RulesSaved(Opened, Result<(), Error>),
     Done(Job, Result<(), Error>),
     /// A subscription was downloaded again, or that failed.
     Updated {
@@ -169,12 +171,12 @@ enum Message {
     },
     UpdateInstalled(Result<(), Error>),
     CoreVersion(Option<String>),
-    CoreState(noctur_core::core::CoreVersions, bool),
+    CoreState(noctur_core::core::CoreVersions, TunRights),
     NewestCore(Result<noctur_core::core::CoreRelease, Error>),
     /// A core was switched to, downloaded or removed: the version now in use, if it is a downloaded one.
     CoreUsed(Result<Option<String>, Error>),
     /// The core's rights after a try to change them, and how the try went.
-    Rights(bool, Result<(), Error>),
+    Rights(TunRights, Result<(), Error>),
     PanelUpdated(Result<(), Error>),
     Groups {
         asked: u64,
@@ -230,6 +232,8 @@ struct App {
     fresh_since: HashMap<String, u64>,
     /// The providers of the running core are ready, so its groups can be tested.
     providers_ready: bool,
+    /// The core's first start is under way.
+    starting: bool,
     /// The start of the core whose groups have been tested by themselves.
     tested_start: u64,
     shortcuts: crate::shortcuts::Shortcuts,
@@ -252,6 +256,8 @@ struct App {
 }
 
 pub fn run() -> iced::Result {
+    #[cfg(windows)]
+    crate::windows::clean_environment();
     // After "Restart App": the old copy still has the core and the data folder.
     wait_for_previous(std::env::args(), OLD_COPY);
     #[cfg(windows)]
@@ -276,7 +282,25 @@ pub fn run() -> iced::Result {
     for file in FONTS.iter().copied() {
         daemon = daemon.font(file);
     }
+    let _end = LibraryEnd;
     daemon.run()
+}
+
+/// The library of this run, for `LibraryEnd`.
+static OPENED: std::sync::OnceLock<Arc<Noctur>> = std::sync::OnceLock::new();
+
+/// Ends the library when the app did not quit by itself: after a logout on Linux the desktop is gone from one
+/// moment to the next, the drawing may panic, and the system proxy would stay on without Noctur. After a quit
+/// there is nothing left to do.
+struct LibraryEnd;
+
+impl Drop for LibraryEnd {
+    fn drop(&mut self) {
+        let Some(library) = OPENED.get() else { return };
+        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            runtime.block_on(library.shut_down());
+        }
+    }
 }
 
 /// The stream of a channel of the library, as messages.
@@ -342,6 +366,7 @@ async fn open_library() -> Message {
     }
     let opened = async {
         let noctur = Noctur::open(options).await?;
+        let _ = OPENED.set(noctur.clone());
         this_build::prepare(&noctur).await?;
         let claim = Claim(Arc::new(std::sync::Mutex::new(Some(first))));
         Ok(Started { library: Library(noctur), claim })
@@ -374,6 +399,7 @@ impl App {
             asked: 0,
             fresh_since: HashMap::new(),
             providers_ready: false,
+            starting: true,
             tested_start: 0,
             seen_groups: HashSet::new(),
             newest_core: None,
@@ -588,8 +614,8 @@ impl App {
                     Err(e) => self.complain(&e),
                 }
             }
-            Message::EditorRead(kind, result) => {
-                if let Some(view) = self.model.editor.as_mut() {
+            Message::EditorRead(opened, kind, result) => {
+                if let Some(view) = self.model.editor_of(opened) {
                     let read_only =
                         !matches!(view.purpose, Purpose::ProfileFile(_) | Purpose::Provider(Some(_)));
                     match result {
@@ -600,8 +626,8 @@ impl App {
                     }
                 }
             }
-            Message::EditorChecked(text, problems) => {
-                if let Some(view) = self.model.editor.as_mut() {
+            Message::EditorChecked(opened, text, problems) => {
+                if let Some(view) = self.model.editor_of(opened) {
                     // The check is over. When the text changed meanwhile, its result is for an old text,
                     // and the next Save checks the new one.
                     view.busy = false;
@@ -616,9 +642,9 @@ impl App {
                     }
                 }
             }
-            Message::RulesSaved(result) => match result {
+            Message::RulesSaved(opened, result) => match result {
                 Ok(()) => {
-                    self.model.rule_editor = None;
+                    self.model.rule_editor.take_if(|editor| editor.opened == opened);
                     if self.model.page == Page::Rules
                         && let Some(library) = self.library.clone()
                     {
@@ -626,16 +652,16 @@ impl App {
                     }
                 }
                 Err(e) => {
-                    if let Some(editor) = self.model.rule_editor.as_mut() {
+                    if let Some(editor) = self.model.rule_editor.as_mut().filter(|e| e.opened == opened) {
                         editor.busy = false;
                     }
                     self.complain(&e);
                 }
             },
-            Message::EditorSaved(result) => match result {
-                Ok(()) => self.model.editor = None,
+            Message::EditorSaved(opened, result) => match result {
+                Ok(()) => drop(self.model.editor.take_if(|editor| editor.opened == opened)),
                 Err(e) => {
-                    if let Some(view) = self.model.editor.as_mut() {
+                    if let Some(view) = self.model.editor_of(opened) {
                         view.busy = false;
                     }
                     self.complain(&e);
@@ -747,7 +773,7 @@ impl App {
                 }
                 if let Some(library) = self.library.clone() {
                     return Task::future(async move {
-                        Message::CoreState(library.core_versions().await, library.has_tun_rights().await)
+                        Message::CoreState(library.core_versions().await, library.tun_rights().await)
                     });
                 }
             }
@@ -1022,6 +1048,10 @@ impl App {
                 }
                 Task::none()
             }
+            Told::NotOpened(problem) => {
+                self.complain(&Error::System(problem));
+                Task::none()
+            }
             Told::AppsDark(dark) => {
                 self.dark_system = dark;
                 self.choose_look();
@@ -1042,7 +1072,7 @@ impl App {
         }
         // Nothing is asked of the link's server before the user agrees; adding it reads the name.
         if let Some(DeepLink::AddSubscription { url, name }) = DeepLink::read(&this_build::link(&link)) {
-            self.model.question = Some(Question::Import { url, name });
+            self.model.ask_to_import(url, name);
         }
         self.show_window("a link opened")
     }
@@ -1335,8 +1365,10 @@ impl App {
         self.model.t = lang::texts(app.get::<String>("language").as_deref(), system::language().as_deref());
         self.model.fps = app.get("backgroundFps").unwrap_or(24);
         crate::frame_log::note_settings(self.model.fps, self.model.liquid_glass());
-        self.model.connected = core.tun() || app.proxy_mode();
         self.model.since = library.connected_since();
+        // While the core first starts, the window shows what it starts for; later only what runs.
+        self.model.connected =
+            (core.tun() || app.proxy_mode()) && (self.starting || self.model.since.is_some());
         if self.model.busy.is_none() {
             self.model.method = app.method();
             self.model.mode = core.mode();
@@ -1389,9 +1421,13 @@ impl App {
                 }
                 return Task::batch(tasks);
             }
-            Heard::CoreFailed(e) => {
+            Heard::CoreFailed(e) | Heard::SystemProxySwitchedOff(e) => {
                 self.read();
                 self.complain(&e);
+            }
+            Heard::SystemCoreRefused(path) => {
+                self.read();
+                self.warn(message::describe_refused_core(&path, self.model.t));
             }
             Heard::TunSwitchedOff(problem) => {
                 self.read();
@@ -1405,7 +1441,6 @@ impl App {
             Heard::AppSettingsChanged | Heard::CoreSettingsChanged => self.read(),
             Heard::Connected(since) => {
                 self.read();
-                self.model.since = since;
                 if since.is_some() {
                     for link in std::mem::take(&mut self.failed_pictures) {
                         self.wanted_pictures.remove(&link);
@@ -1433,6 +1468,7 @@ impl App {
             Job::Connection => self.model.busy = None,
             Job::Profile => self.model.switching = None,
             Job::Firewall => self.model.resetting_firewall = false,
+            Job::Start => self.starting = false,
             _ => {}
         }
         // Shows what is so now, also where the window went ahead of it.
@@ -1527,6 +1563,7 @@ impl App {
                     Err(e) => (None, Some(format!("{}: {e}", t.file_unreadable))),
                 };
                 self.model.editor = Some(crate::model::EditorView {
+                    opened: crate::model::Opened::next(),
                     purpose: Purpose::ProfileFile(id),
                     title: t.edit_subscription.into(),
                     document,
@@ -1845,7 +1882,7 @@ impl App {
                 if shown.proxy.now == member {
                     return Task::none();
                 }
-                shown.proxy.now.clone_from(&member);
+                Arc::make_mut(&mut shown.proxy).now.clone_from(&member);
                 return self.work(Job::Server, async move { library.select_proxy(&group, &member).await });
             }
             Action::TestAll => return self.test_all(),
@@ -2003,13 +2040,13 @@ impl App {
             .collect();
         names.dedup();
         self.model.cores.interfaces = names;
-        self.model.cores.found =
-            library.find_cores().iter().map(|path| path.to_string_lossy().into_owned()).collect();
+        self.find_cores(&library);
         self.model.cores.tun_rights = None;
         let (state, newest) = (library.clone(), library);
-        let state = Task::future(async move {
-            Message::CoreState(state.core_versions().await, state.has_tun_rights().await)
-        });
+        let state =
+            Task::future(
+                async move { Message::CoreState(state.core_versions().await, state.tun_rights().await) },
+            );
         if !crate::page::MANAGES_CORES {
             return state;
         }
@@ -2030,6 +2067,11 @@ impl App {
             }
         }
         self.model.cores.ports = ports.to_vec();
+    }
+
+    fn find_cores(&mut self, library: &Noctur) {
+        let found = library.find_cores();
+        self.model.cores.found = found.iter().map(|path| path.to_string_lossy().into_owned()).collect();
     }
 
     fn change_core(&mut self, library: Arc<Noctur>, change: crate::model::CoreChange) -> Task<Message> {
@@ -2074,10 +2116,13 @@ impl App {
             CoreChange::System(on) => {
                 let mut pairs = vec![("core", Node::from(if on { "system" } else { "mihomo" }))];
                 let chosen = library.app_settings().0.str("systemCorePath").map(str::to_owned);
-                if on
-                    && chosen.is_none_or(|path| path.is_empty())
-                    && let Some(first) = self.model.cores.found.first()
-                {
+                if on && chosen.is_none_or(|path| path.is_empty()) {
+                    // Looked for again, as the user may just have put one there.
+                    self.find_cores(&library);
+                    let Some(first) = self.model.cores.found.first() else {
+                        self.warn(message::no_system_core(self.model.t));
+                        return Task::none();
+                    };
                     pairs.push(("systemCorePath", Node::from(first.as_str())));
                 }
                 self.work(Job::Setting, restart(library, app_patch(&pairs)))
@@ -2094,7 +2139,7 @@ impl App {
                     } else {
                         library.revoke_tun_rights().await
                     };
-                    Message::Rights(library.has_tun_rights().await, result)
+                    Message::Rights(library.tun_rights().await, result)
                 })
             }
             CoreChange::Set(path, value) => {
@@ -2145,22 +2190,25 @@ impl App {
                 if !crate::page::valid_controller(&address) {
                     return Task::none();
                 }
-                self.work(
-                    Job::Setting,
-                    restart_with(library, nested(&["external-controller"], Node::from(address))),
-                )
+                let mut patch = nested(&["external-controller"], Node::from(address.as_str()));
+                let saved = library.core_settings();
+                if needs_secret(&address, saved.0.str("secret").unwrap_or_default()) {
+                    // What stands in the field and was not confirmed yet is the user's own choice.
+                    let typed = Some(self.model.core_fields.secret.clone()).filter(|typed| !typed.is_empty());
+                    // Without one the controller stays as it is.
+                    let Some(secret) = typed.or_else(random_secret) else { return Task::none() };
+                    patch.set("secret", secret.as_str());
+                    self.model.core_fields.secret = secret;
+                }
+                self.work(Job::Setting, restart_with(library, patch))
             }
             CoreChange::ConfirmSecret => {
                 let secret = self.model.core_fields.secret.clone();
                 self.work(Job::Setting, restart_with(library, nested(&["secret"], Node::from(secret))))
             }
             CoreChange::NewSecret => {
-                // 32 letters and digits, as 1.5 makes them.
-                const SIGNS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-                let mut bytes = [0u8; 32];
-                if getrandom_fill(&mut bytes).is_ok() {
-                    self.model.core_fields.secret =
-                        bytes.iter().map(|b| SIGNS[usize::from(*b) % SIGNS.len()] as char).collect();
+                if let Some(secret) = random_secret() {
+                    self.model.core_fields.secret = secret;
                 }
                 Task::none()
             }
@@ -2202,6 +2250,8 @@ impl App {
                 text.split(',').map(str::trim).filter(|item| !item.is_empty()).map(Node::from).collect(),
             )
         };
+        // Shown in red until every address reads as one.
+        let ranges = |text: &str| crate::drafts::are_ranges(text).then(|| list(text));
         let fields = &mut self.model.core_fields;
         let core_patch = match which {
             Typed::LogDays => {
@@ -2236,11 +2286,13 @@ impl App {
             }
             Typed::LanAllowed => {
                 fields.lan_allowed = text.clone();
-                nested(&["lan-allowed-ips"], list(&text))
+                let Some(allowed) = ranges(&text) else { return Task::none() };
+                nested(&["lan-allowed-ips"], allowed)
             }
             Typed::LanDenied => {
                 fields.lan_denied = text.clone();
-                nested(&["lan-disallowed-ips"], list(&text))
+                let Some(denied) = ranges(&text) else { return Task::none() };
+                nested(&["lan-disallowed-ips"], denied)
             }
             Typed::Authentication => {
                 fields.authentication = text.clone();
@@ -2248,7 +2300,8 @@ impl App {
             }
             Typed::SkipAuthentication => {
                 fields.skip_authentication = text.clone();
-                nested(&["skip-auth-prefixes"], list(&text))
+                let Some(skipped) = ranges(&text) else { return Task::none() };
+                nested(&["skip-auth-prefixes"], skipped)
             }
             Typed::KeepAliveInterval | Typed::KeepAliveIdle => {
                 let key =
@@ -2279,7 +2332,11 @@ impl App {
         };
         // What is typed is saved for the next start and reload, without reloading the core at every key.
         let Some(library) = self.library.clone() else { return Task::none() };
-        self.work(Job::Typed, async move { library.change_core_settings(&core_patch).await })
+        self.work(Job::Typed, async move {
+            library.change_core_settings(&core_patch).await?;
+            // The ports would stay open without the new password until something else reloads the config.
+            if which == Typed::Authentication { library.reload_after_typing().await } else { Ok(()) }
+        })
     }
 
     // Settings.
@@ -2311,13 +2368,11 @@ impl App {
         if key == "backgroundFps" {
             self.model.fields.fps = None;
         }
+        if let ("controlDns" | "controlSniff", Some(on)) = (key, patch.bool(key)) {
+            return self.work(Job::Setting, async move { library.take_over(key, on).await });
+        }
         if let Err(e) = library.change_app_settings(&patch) {
             self.complain(&e);
-            return Task::none();
-        }
-        // These change the config the core gets, as in 1.5.
-        if ["controlDns", "controlSniff"].contains(&key) && library.core_is_running() {
-            return self.work(Job::Setting, async move { library.reload_config().await });
         }
         Task::none()
     }
@@ -2404,7 +2459,7 @@ impl App {
                 (Some(item), ..) => {
                     library.edit_profile(item)?;
                     // As in 1.5, which reloads the profile in use after its entry changes.
-                    if current {
+                    if current && library.core_is_running() {
                         library.reload_config().await?;
                     }
                 }
@@ -2896,6 +2951,7 @@ impl App {
                     _ => None,
                 };
                 let mut view = crate::model::EditorView {
+                    opened: crate::model::Opened::next(),
                     purpose: Purpose::Provider(path),
                     title: name,
                     document: Some(crate::editor::Document::new("", text_kind, true)),
@@ -2917,7 +2973,7 @@ impl App {
                     }
                     Some(Source::File(path)) => {
                         view.document = None;
-                        let behavior = behavior.to_lowercase();
+                        let (behavior, opened) = (behavior.to_lowercase(), view.opened);
                         Task::future(async move {
                             let read = if mrs {
                                 library
@@ -2927,7 +2983,7 @@ impl App {
                             } else {
                                 library.provider_file(&path).map_err(|e| format!("{unreadable}: {e}"))
                             };
-                            Message::EditorRead(text_kind, read)
+                            Message::EditorRead(opened, text_kind, read)
                         })
                     }
                 };
@@ -2998,15 +3054,9 @@ impl App {
                 return self.work(Job::Setting, async move { library.refresh_system_proxy().await });
             }
             Do::ControlTun(on) => {
-                let mut patch = Map::new();
-                patch.set("controlTun", on);
-                if let Err(e) = library.change_app_settings(&patch) {
-                    self.complain(&e);
-                    return Task::none();
-                }
                 // Either way the TUN stays as it is: on or off, it is the connection's switch. Only whose
                 // TUN settings apply changes, Noctur's or the profile's. 1.5 switches the TUN off here.
-                return self.work(Job::Setting, apply_core(library, Map::new()));
+                return self.work(Job::Setting, async move { library.take_over("controlTun", on).await });
             }
             Do::TunSetsDns(on) => {
                 let mut patch = Map::new();
@@ -3032,6 +3082,7 @@ impl App {
                     (Purpose::Pac, t.edit_pac, draft.text(key).to_owned(), crate::editor::Kind::Script)
                 };
                 self.model.editor = Some(crate::model::EditorView {
+                    opened: crate::model::Opened::next(),
                     purpose,
                     title: title.into(),
                     document: Some(crate::editor::Document::new(&text, kind, false)),
@@ -3158,14 +3209,14 @@ impl App {
                             && view.checked.as_deref() != Some(text.as_str())
                         {
                             view.busy = true;
-                            let t = self.model.t;
+                            let (t, opened) = (self.model.t, view.opened);
                             return Task::future(async move {
                                 let checked = text.clone();
                                 let problems =
                                     tokio::task::spawn_blocking(move || crate::schema::check(&checked, t))
                                         .await
                                         .unwrap_or_default();
-                                Message::EditorChecked(text, problems)
+                                Message::EditorChecked(opened, text, problems)
                             });
                         }
                         return self.write_editor(text);
@@ -3306,9 +3357,9 @@ impl App {
                     None => save(&editor.items),
                 };
                 editor.busy = true;
-                let id = editor.id.clone();
+                let (id, opened) = (editor.id.clone(), editor.opened);
                 return Task::future(async move {
-                    Message::RulesSaved(library.set_rule_changes(&id, &text).await)
+                    Message::RulesSaved(opened, library.set_rule_changes(&id, &text).await)
                 });
             }
             RuleChange::Close if editor.changed() => editor.asking = true,
@@ -3324,12 +3375,15 @@ impl App {
             return Task::none();
         };
         view.busy = true;
+        let opened = view.opened;
         match view.purpose.clone() {
-            Purpose::ProfileFile(id) => {
-                Task::future(async move { Message::EditorSaved(library.set_profile_text(&id, &text).await) })
-            }
+            Purpose::ProfileFile(id) => Task::future(async move {
+                Message::EditorSaved(opened, library.set_profile_text(&id, &text).await)
+            }),
             Purpose::Provider(Some(path)) => {
-                Task::future(async move { Message::EditorSaved(library.set_provider_file(&path, &text)) })
+                Task::future(
+                    async move { Message::EditorSaved(opened, library.set_provider_file(&path, &text)) },
+                )
             }
             _ => {
                 view.busy = false;
@@ -3465,16 +3519,23 @@ impl App {
     fn pictures(&mut self) -> Task<Message> {
         let Some(library) = &self.library else { return Task::none() };
         let folder = library.paths().data().join("pictures");
-        let port = library.generated().and_then(|generated| generated.open_mixed_port());
-        let icons = self.model.groups.iter().map(|group| (&group.proxy.icon, pictures::ICON));
+        let generated = library.generated();
+        let port = generated.as_ref().and_then(|generated| generated.open_mixed_port());
+        // The TUN takes every request, so with it the direct way tells nobody the user's address.
+        let tun = generated.is_some_and(|generated| generated.tun());
+        // The groups are those of the profile in use.
+        let by_proxy = !tun && self.model.profile.as_ref().is_some_and(|profile| profile.use_proxy);
+        let icons = self.model.groups.iter().map(|group| (&group.proxy.icon, pictures::ICON, by_proxy));
         let logo =
-            self.model.profiles.iter().filter_map(|profile| Some((profile.logo.as_ref()?, pictures::LOGO)));
+            self.model.profiles.iter().filter_map(|profile| {
+                Some((profile.logo.as_ref()?, pictures::LOGO, !tun && profile.use_proxy))
+            });
         let mut tasks = Vec::new();
-        for (link, size) in icons.chain(logo).filter(|(link, _)| !link.is_empty()) {
+        for (link, size, by_proxy) in icons.chain(logo).filter(|(link, ..)| !link.is_empty()) {
             if self.wanted_pictures.insert(link.clone()) {
-                let (link, folder) = (link.clone(), folder.clone());
+                let (link, folder, ways) = (link.clone(), folder.clone(), pictures::ways(port, by_proxy));
                 tasks.push(Task::future(async move {
-                    let picture = pictures::load(link.clone(), size, folder, port).await;
+                    let picture = pictures::load(link.clone(), size, folder, &ways).await;
                     Message::Picture(link, picture)
                 }));
             }
@@ -3540,12 +3601,18 @@ fn panel_link(address: &str, secret: &str, ui_url: &str) -> String {
     use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
     // All but the characters a URL never needs to encode.
     const VALUE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
-    let address = if address.starts_with(':') { format!("127.0.0.1{address}") } else { address.to_owned() };
-    let (host, port) = address.rsplit_once(':').unwrap_or((&address, ""));
-    let [host, port, secret] = [host, port, secret].map(|value| utf8_percent_encode(value, VALUE));
+    let (host, port) = address.rsplit_once(':').unwrap_or((address, ""));
+    // A controller that listens at every address of the computer is opened at the computer itself.
+    let everywhere = host.is_empty()
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_unspecified());
+    let host = if everywhere { "127.0.0.1" } else { host };
     let start =
         if ["zashboard", "metacubexd"].iter().any(|name| ui_url.contains(name)) { "#/setup" } else { "" };
-    format!("http://{address}/ui/{start}?hostname={host}&port={port}&secret={secret}")
+    let [name, number, secret] = [host, port, secret].map(|value| utf8_percent_encode(value, VALUE));
+    format!("http://{host}:{port}/ui/{start}?hostname={name}&port={number}&secret={secret}")
 }
 
 /// Saves core settings that mihomo reads only when it starts, and restarts it.
@@ -3580,6 +3647,7 @@ fn rule_editor(library: &Noctur, id: String) -> crate::model::RuleEditor {
     };
     let rules = crate::rule_list::profile_rules(&profile);
     crate::model::RuleEditor {
+        opened: crate::model::Opened::next(),
         id,
         items: crate::rule_list::load(&rules, &changes),
         profile: rules,
@@ -3630,9 +3698,19 @@ fn read_providers(library: Arc<Noctur>) -> Task<Message> {
     })
 }
 
-/// Random bytes from the system, for a new secret.
-fn getrandom_fill(bytes: &mut [u8]) -> std::io::Result<()> {
-    getrandom::fill(bytes).map_err(std::io::Error::other)
+/// A new secret for the external controller: 32 letters and digits, as 1.5 makes them. None when the system
+/// gives no random bytes.
+fn random_secret() -> Option<String> {
+    const SIGNS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|b| SIGNS[usize::from(*b) % SIGNS.len()] as char).collect())
+}
+
+/// Whether the external controller gets a secret by itself when `address` is saved: other devices could reach it
+/// and it has none.
+fn needs_secret(address: &str, secret: &str) -> bool {
+    !address.is_empty() && secret.is_empty() && !noctur_core::config::is_local_address(address)
 }
 
 /// Whether a click on the tray icon hides the open window. On macOS the menu bar icon's other click shows
@@ -3663,6 +3741,32 @@ mod tests {
         assert_eq!(
             link,
             "http://127.0.0.1:9090/ui/#/setup?hostname=127.0.0.1&port=9090&secret=a%26b%23c%25d%20e"
+        );
+    }
+
+    // Guards against a controller that every device on the network can use without a password, and against one
+    // that asks for a password on a personal computer or after the user has chosen their own.
+    #[test]
+    fn a_controller_open_to_the_network_gets_a_secret() {
+        for open in [":9090", "0.0.0.0:9090", "[::]:9090", "192.168.1.5:9090"] {
+            assert!(needs_secret(open, ""), "{open}");
+            assert!(!needs_secret(open, "own"), "{open}");
+        }
+        for closed in ["", "127.0.0.1:9090", "[::1]:9090", "localhost:9090"] {
+            assert!(!needs_secret(closed, ""), "{closed}");
+        }
+    }
+
+    // Guards against a panel opened at `0.0.0.0`, which is where the controller listens and no address a
+    // browser on Windows can open.
+    #[test]
+    fn a_controller_open_to_the_network_is_opened_on_this_computer() {
+        let here = panel_link(":9090", "", "");
+        assert_eq!(panel_link("0.0.0.0:9090", "", ""), here);
+        assert_eq!(panel_link("[::]:9090", "", ""), here);
+        assert_eq!(
+            panel_link("[::1]:9090", "", ""),
+            "http://[::1]:9090/ui/?hostname=%5B%3A%3A1%5D&port=9090&secret="
         );
     }
 

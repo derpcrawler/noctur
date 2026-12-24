@@ -4,6 +4,7 @@
 use iced::widget::{container, pick_list, row, scrollable};
 use iced::{Alignment, Length, Padding};
 use noctur_core::config::ports::PORT_KEYS;
+use noctur_core::platform::tun_rights::TunRights;
 
 use super::settings::{Row, Section, before, button, line, list_of, toggle, typed, value};
 use super::{HEADER, View, icon_button, scroll_bar, segmented};
@@ -162,7 +163,7 @@ fn running(m: &Model) -> Vec<Row<'_>> {
     if system {
         let found = &m.cores.found;
         let path: View = if found.is_empty() {
-            label(t.core_not_found)
+            label(if cfg!(windows) { t.core_not_found_windows } else { t.core_not_found })
                 .size(12.0, 16.0)
                 .color(m.look.bad)
                 .wrapped()
@@ -178,22 +179,28 @@ fn running(m: &Model) -> Vec<Row<'_>> {
         };
         rows.push(line(m, t.system_core_path, None, path));
     }
-    let rights: View = match m.cores.tun_rights {
-        None => value(m, t.rights_checking.into()),
-        Some(given) => {
-            let (state, words, change) = if given {
-                (t.rights_given, t.revoke_rights, CoreChange::RevokeRights)
-            } else {
-                (t.rights_missing, t.grant_rights, CoreChange::GrantRights)
-            };
-            row![value(m, state.into()), button(m, words, false, false, core_action(change))]
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .into()
-        }
+    let rights = |state: &'static str, words: &'static str, change: CoreChange| -> View {
+        row![value(m, state.into()), button(m, words, false, false, core_action(change))]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .into()
     };
+    let revoke = || rights(t.rights_given, t.revoke_rights, CoreChange::RevokeRights);
     if TUN_RIGHTS {
-        rows.push(line(m, t.rights, None, rights));
+        let in_use = match m.cores.tun_rights {
+            // Noctur gives the rights to its own cores only.
+            _ if system => value(m, t.rights_of_system_core.into()),
+            None => value(m, t.rights_checking.into()),
+            Some(TunRights { in_use: true, .. }) => revoke(),
+            Some(_) => rights(t.rights_missing, t.grant_rights, CoreChange::GrantRights),
+        };
+        rows.push(line(m, t.rights, None, in_use));
+        // Revoking takes the rights from every core, so one button is enough while the core in use has them.
+        if m.cores.tun_rights.is_some_and(|given| {
+            if system { given.in_use || given.other } else { !given.in_use && given.other }
+        }) {
+            rows.push(line(m, t.other_cores, None, revoke()));
+        }
     }
     rows.push(line(m, t.log_days, None, typed(m, Typed::LogDays, &m.core_fields.log_days, "", 96.0)));
     let level = m.core.0.str("log-level").and_then(|level| LEVELS.iter().position(|known| *known == level));

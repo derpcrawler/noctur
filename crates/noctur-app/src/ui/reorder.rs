@@ -87,6 +87,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Reorder<'_, Message> {
     }
 
     fn diff(&self, tree: &mut Tree) {
+        // The row under the pointer can go while it is dragged, when a deletion that was running is done.
+        let state = tree.state.downcast_mut::<State>();
+        if state.pressed.is_some_and(|(row, _)| row >= self.rows.len()) {
+            *state = State::default();
+        }
         tree.diff_children(&self.rows);
     }
 
@@ -292,5 +297,21 @@ mod tests {
         assert_eq!(landing(2, -30.0, 57.0, 3), 1);
         assert_eq!(landing(1, 500.0, 57.0, 3), 2);
         assert_eq!(landing(1, -500.0, 57.0, 3), 0);
+    }
+
+    // Guards against the app ending when a row is dragged while another deletion makes the list shorter.
+    #[test]
+    fn a_dragged_row_that_is_gone_is_let_go() {
+        let list = |rows: usize| -> Element<'static, ()> {
+            let rows = (0..rows).map(|_| iced::widget::space().into()).collect();
+            reorder(Look::of(true), 57.0, rows, |_| (), |_, _| ()).into()
+        };
+        let mut tree = Tree::new(list(3));
+        *tree.state.downcast_mut::<State>() =
+            State { pressed: Some((2, Point::ORIGIN)), dragging: true, at: 0.0 };
+        tree.diff(list(3));
+        assert!(tree.state.downcast_ref::<State>().pressed.is_some());
+        tree.diff(list(2));
+        assert!(tree.state.downcast_ref::<State>().pressed.is_none());
     }
 }
