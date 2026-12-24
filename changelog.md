@@ -1,3 +1,41 @@
+## 1.6.0-beta.3
+
+### Improved
+
+- A subscription can't open a TUN or ports of its own, reach your files, replace the core's config or web panel, hide settings from Noctur, freeze it, or fill your memory or disk.
+- The question before importing a subscription always shows the whole server, warns about addresses without encryption, and can't be replaced by another link.
+- If another app has the proxy port, Noctur says so and stays disconnected.
+- PAC mode: while the core restarts, browsers stop loading instead of going around the proxy.
+- An IP address typed without a range, such as 192.168.1.5, works everywhere. Fields for addresses, Sniffer ports and custom hosts turn red while something in them can't be read.
+- With Allow LAN Connection on, only the ports shown in Settings are open to other devices, not extra ones a profile opens.
+- An external controller that other devices can reach gets a password when it has none, and a new proxy password works right away.
+- A subscription that can't be updated is tried less and less often, and its secret address stays out of the log.
+- macOS and Linux: Revoke Authorization takes the rights from every core at once.
+- Windows: programs without administrator rights can't control the core, replace it, or change an update.
+- Windows: links and files open with your ordinary rights, not as administrator.
+- Windows: an update that another program blocks leaves the old version working.
+- Windows: Use System Core takes only a mihomo that other programs can't change, such as one in C:\Program Files. With any other, Noctur says so and uses the built-in core.
+- Windows: Trusted Paths work only for folders you can write to without administrator rights, and a Noctur without those rights opens the download page for updates.
+
+### Fixed
+
+- A core that can't restart leaves you with internet: the running one goes on, or the system proxy goes off.
+- Disconnecting always turns off the TUN and the system proxy, also while the core restarts or when it refuses the profile.
+- Home says Connected only while the connection works.
+- Restarting the core turns the system proxy back on after another app turned it off.
+- Separate Work Directory per Profile: adding and switching profiles works.
+- A rule you delete and add somewhere else stays.
+- Take Over DNS Settings and Take Over Sniffing Settings work after a TUN connection.
+- DNS servers can go through a group with any name, emoji included.
+- A shortcut that can't be set leaves the old one working.
+- A downloaded core that refuses your profile isn't shown as the one in use.
+- macOS: the system proxy is set even if one network service refuses it.
+- Linux: logging out while connected turns the system proxy off.
+- Windows: the desktop shortcut stays after an update from 1.5.
+- Windows: two accounts can have Noctur open at the same time.
+- Windows: Noctur opens with the "Server" service turned off, and a link isn't lost when Windows asks for administrator rights.
+- Small bug fixes in the editors.
+
 ## 1.6.0-beta.2
 
 ### New
