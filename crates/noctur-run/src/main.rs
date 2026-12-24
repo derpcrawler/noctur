@@ -6,19 +6,29 @@
 //!     noctur-run.exe <app> [<argument file>]
 //!
 //! The app writes its own arguments to the argument file before it runs the task, one a line, and the
-//! launcher passes them on. Without a second argument the file is `param.txt` beside the launcher. The file
-//! lies in the data folder, which any program of the user can write, and the app it reaches runs as
-//! administrator: so only the two arguments that need nothing more are passed, the number of the copy to
-//! wait for and a link of Noctur's own schemes, which the app shows and asks about before it acts.
+//! launcher passes them on. The file lies in the data folder, which any program of the user can write, and the
+//! app it reaches runs as administrator: so only the two arguments that need nothing more are passed, the
+//! number of the copy to wait for and a link of Noctur's own schemes, which the app shows and asks about before
+//! it acts. For the same reason the launcher only reads the file and never deletes it: a link in place of the
+//! folder would have it delete another one, as administrator. The app writes when it asked, and the launcher
+//! passes on nothing that is older than a minute.
 //!
 //! The update helper: `noctur-run.exe update ...` (`update.rs`).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)]
+#[path = "../../noctur-core/src/platform/environment.rs"]
+mod environment;
 mod update;
 #[cfg(windows)]
 mod windows;
 
 fn main() {
+    // SAFETY: the program has started no thread.
+    #[cfg(windows)]
+    unsafe {
+        environment::clean();
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("update") {
         std::process::exit(update::run_update(&args[1..], &system()));
@@ -41,8 +51,8 @@ fn launch(args: &[String]) -> Result<(), String> {
             ));
         }
     };
-    let file = file.or_else(|| Some(std::env::current_exe().ok()?.with_file_name("param.txt")));
-    let args = file.map(|file| read_arguments(&file)).unwrap_or_default();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let args = file.map(|file| read_arguments(&file, now.as_secs())).unwrap_or_default();
     std::process::Command::new(app)
         .args(&args)
         .spawn()
@@ -50,11 +60,18 @@ fn launch(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("Could not start {app}\n{e}\nTry starting Noctur as administrator."))
 }
 
-/// The app's arguments, one a line, as far as they may be passed. The file is read once: the autostart task
-/// runs the same launcher, and must not pass on a link from an earlier run.
-fn read_arguments(file: &std::path::Path) -> Vec<String> {
+/// How long after the app asked its arguments are passed on, in seconds.
+const FRESH: u64 = 60;
+
+/// The app's arguments, one a line, as far as they may be passed. None from an earlier run: the autostart task
+/// runs the same launcher, and must not pass on an old link.
+fn read_arguments(file: &std::path::Path, now: u64) -> Vec<String> {
     let text = std::fs::read_to_string(file).unwrap_or_default();
-    let _ = std::fs::remove_file(file);
+    let asked =
+        text.lines().find_map(|line| line.trim().strip_prefix("--noctur-asked=")?.parse::<u64>().ok());
+    if asked.is_none_or(|asked| now.abs_diff(asked) > FRESH) {
+        return Vec::new();
+    }
     text.lines().map(str::trim).filter(|line| passed_on(line)).map(String::from).collect()
 }
 
@@ -94,11 +111,16 @@ mod tests {
     // copy to wait for, find that copy still running, hand over to it and quit, leaving no Noctur. And
     // against a link passed on again at the next login, by the autostart task.
     #[test]
-    fn the_arguments_arrive_one_by_one_and_once() {
+    fn the_arguments_arrive_one_by_one_and_not_later() {
         let file = std::env::temp_dir().join(format!("noctur-run-param-{}.txt", std::process::id()));
-        std::fs::write(&file, "--noctur-after-pid=42\nnoctur://install-config?url=x\n").unwrap();
-        assert_eq!(read_arguments(&file), ["--noctur-after-pid=42", "noctur://install-config?url=x"]);
-        assert!(read_arguments(&file).is_empty());
+        let lines = "--noctur-asked=1000\n--noctur-after-pid=42\nnoctur://install-config?url=x\n";
+        std::fs::write(&file, lines).unwrap();
+        assert_eq!(read_arguments(&file, 1002), ["--noctur-after-pid=42", "noctur://install-config?url=x"]);
+        assert!(read_arguments(&file, 1100).is_empty());
+        assert!(file.exists(), "the launcher deletes a file as administrator");
+        std::fs::write(&file, "--noctur-after-pid=42\n").unwrap();
+        assert!(read_arguments(&file, 1002).is_empty());
+        let _ = std::fs::remove_file(&file);
     }
 
     // Guards against a program of the user, which can write the file in the data folder, having the app
@@ -108,6 +130,7 @@ mod tests {
     fn only_the_copy_to_wait_for_and_links_are_passed() {
         let file = std::env::temp_dir().join(format!("noctur-run-guard-{}.txt", std::process::id()));
         let lines = [
+            "--noctur-asked=1000",
             "--profile",
             r"C:\Windows\System32\config\SAM",
             "--renew-tasks",
@@ -118,7 +141,7 @@ mod tests {
         ];
         std::fs::write(&file, lines.join("\n")).unwrap();
         assert_eq!(
-            read_arguments(&file),
+            read_arguments(&file, 1000),
             ["--noctur-after-pid=7", "clash://install-config?url=https://example.com/sub"]
         );
     }

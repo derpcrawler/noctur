@@ -26,6 +26,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # For update tests only: NOCTUR_TEST_VERSION gives the installer and the file's properties a higher version,
 # which the update helper reads; the app inside keeps the version of Cargo.toml.
 version=${NOCTUR_TEST_VERSION:-$version}
+# NOCTUR_TEST_FEATURES=test-update-server makes an app that takes its updates from NOCTUR_UPDATE_API. A package
+# built with it is never published.
 build=$(git rev-list --count HEAD)
 commit=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then commit="$commit+"; fi
@@ -74,15 +76,24 @@ done
 python3 scripts/windows-resources.py "$out/noctur.res" --version "$version" --build "$build" \
   --icon "$desktop/build/icon.ico"
 NOCTUR_BUILD="$build, $commit" cargo xwin rustc --release --target x86_64-pc-windows-msvc -p noctur-app \
-  --bin noctur --features release -- -C "link-arg=$(pwd)/$out/noctur.res"
+  --bin noctur --features "release${NOCTUR_TEST_FEATURES:+,$NOCTUR_TEST_FEATURES}" -- -C "link-arg=$(pwd)/$out/noctur.res"
 cargo xwin build --release --target x86_64-pc-windows-msvc -p noctur-run
 built=target/x86_64-pc-windows-msvc/release
 cp "$built/noctur.exe" "$stage/Noctur.exe"
 cp "$built/noctur-run.exe" "$stage/noctur-run.exe"
 
+# Every file the installer replaces, its uninstaller included, for noctur.nsi.
+{
+  echo '!macro EachFile Do'
+  (cd "$stage" && find . -type f | sort) | sed 's|^\./||; s|/|\\|g; s|.*|  !insertmacro ${Do} "&"|'
+  echo '  !insertmacro ${Do} "${UNINSTALLER}"'
+  echo '!macroend'
+} > "$out/files.nsh"
+
 installer="$out/Noctur_${version}_x64-setup.exe"
 # makensis stops with "bad_alloc" when no locale is set, as in a shell started without one.
 LC_ALL=en_US.UTF-8 makensis -V2 -DVERSION="$version" -DNUMBERS="${version%%-*}" -DBUILD="$build" -DSTAGE="$(pwd)/$stage" \
-  -DICON="$desktop/build/icon.ico" -DOUT="$(pwd)/$installer" packaging/windows/noctur.nsi
+  -DICON="$desktop/build/icon.ico" -DFILES="$(pwd)/$out/files.nsh" \
+  -DOUT="$(pwd)/$installer" packaging/windows/noctur.nsi
 echo "$installer (build $build, $commit, mihomo $core_version)"
 shasum -a 256 "$installer"

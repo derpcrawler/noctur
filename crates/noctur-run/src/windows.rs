@@ -2,19 +2,16 @@
 
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows_sys::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW,
 };
 use windows_sys::Win32::System::Threading::{
-    GetExitCodeProcess, INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::Shell::{
-    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
-};
-use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW, SW_SHOWNORMAL};
+use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
 
-use crate::update::{RunError, System};
+use crate::update::System;
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
@@ -37,40 +34,17 @@ impl System for WindowsSystem {
         }
     }
 
-    /// With the "runas" verb: no prompt when this process runs as administrator already (the app normally
-    /// does), the system's question otherwise. The installer needs administrator rights.
-    fn run_as_admin(&self, file: &str, args: &[&str]) -> Result<u32, RunError> {
-        let (verb, file, params) = (wide("runas"), wide(file), wide(&args.join(" ")));
-        // SAFETY: the structure is zeroed, then filled with pointers to buffers that outlive the call.
-        unsafe {
-            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
-            info.cbSize = u32::try_from(size_of::<SHELLEXECUTEINFOW>()).unwrap_or(0);
-            info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-            info.lpVerb = verb.as_ptr();
-            info.lpFile = file.as_ptr();
-            info.lpParameters = params.as_ptr();
-            info.nShow = SW_SHOWNORMAL;
-            if ShellExecuteExW(&raw mut info) == 0 {
-                let error = GetLastError();
-                return Err(if error == ERROR_CANCELLED {
-                    RunError::Cancelled
-                } else {
-                    RunError::Other(std::io::Error::from_raw_os_error(error as i32).to_string())
-                });
-            }
-            if info.hProcess.is_null() {
-                return Err(RunError::Other("no handle of the installer's process".into()));
-            }
-            // Waits for the installer only, not for the new version it opens.
-            WaitForSingleObject(info.hProcess, INFINITE);
-            let mut code = 0;
-            let read = GetExitCodeProcess(info.hProcess, &raw mut code);
-            CloseHandle(info.hProcess);
-            if read == 0 {
-                return Err(RunError::Other(std::io::Error::last_os_error().to_string()));
-            }
-            Ok(code)
-        }
+    /// Directly, not through the shell: which program the shell starts for an installer is looked up in classes
+    /// that the user's programs can write. The installer needs this process's administrator rights, and keeps
+    /// the libraries it loads in the temporary folder, so that is its own, where only administrators can write.
+    fn install(&self, installer: &str, args: &[&str]) -> Result<u32, String> {
+        let folder = std::path::Path::new(installer).parent().ok_or("no folder of the installer")?;
+        let ended = std::process::Command::new(installer)
+            .args(args)
+            .envs([("TEMP", folder), ("TMP", folder)])
+            .status()
+            .map_err(|e| e.to_string())?;
+        ended.code().map(i32::cast_unsigned).ok_or_else(|| "no exit code".into())
     }
 
     fn file_version(&self, file: &str) -> Result<String, String> {
