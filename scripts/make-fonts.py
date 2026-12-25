@@ -1,5 +1,5 @@
-"""Makes the fonts in crates/noctur-app/assets/fonts from the font packages Noctur 1.5 ships (its checkout in
-the folder noctur-desktop beside this one, after its pnpm install).
+"""Makes the fonts in crates/noctur-app/assets/fonts from the packages of Fontsource, which Noctur 1.5
+ships too.
 
 1.5 loads one variable font per script; iced picks a font by family and weight, so each weight becomes one
 file with all scripts. The families have names of their own ("Noctur Text", "Noctur Mono"), since iced would
@@ -9,10 +9,11 @@ otherwise take a JetBrains Mono or Onest installed on the computer. "Noctur Fixe
 The outlines are a little heavier than their weight says, with the spacing of the real weight. Chrome, which
 draws 1.5, thickens strokes on macOS and iced does not, so without this all text looks thinner than in 1.5.
 
-Run: python scripts/make-fonts.py, with fontTools installed.
+Run, with fontTools installed: python scripts/make-fonts.py <folder>/node_modules/@fontsource-variable
 """
 
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
-PACKAGES = Path(__file__).resolve().parent.parent.parent / "noctur-desktop/node_modules/@fontsource-variable"
+PACKAGES = Path(sys.argv[1])
 OUT = Path(__file__).resolve().parent.parent / "crates/noctur-app/assets/fonts"
 HEAVIER = 70
 SCRIPTS = ("latin", "latin-ext", "cyrillic", "cyrillic-ext", "symbols", "math")

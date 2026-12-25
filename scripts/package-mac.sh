@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the macOS package: dist/macos/Noctur_<version>_arm64.pkg, the packaged app (cargo feature `release`)
-# as /Applications/Noctur.app, with 1.5's bundle id, the core and geo files of Noctur 1.5's extra/ folder,
+# as /Applications/Noctur.app, with 1.5's bundle id, the core and geo files from scripts/fetch.sh,
 # and packaging/macos/scripts. It installs nothing; installing it changes the Mac's Noctur and network.
 #
 # Signed as 1.5's: ad hoc, then with the self-signed "Noctur Local" from the login keychain when it is
@@ -15,8 +15,7 @@ fi
 # The list of Rust libraries in ATTRIBUTIONS.md follows Cargo.lock; a change shows as an uncommitted file.
 sh scripts/attributions.sh
 . scripts/build-paths.sh
-projects="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)"
-extra="$projects/noctur-desktop/extra"
+sh scripts/fetch.sh macos
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 # The bundle's and the package's versions take numbers only: a beta's ("1.6.0-beta.1") carry 1.6.0, and
 # the build number tells builds apart. The beta's name is in the file's name and the app's own version.
@@ -25,12 +24,6 @@ numbers=${version%%-*}
 build=$(git rev-list --count HEAD)
 commit=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then commit="$commit+"; fi
-
-core="$extra/sidecar/mihomo"
-case "$(file -b "$core")" in
-  *"Mach-O 64-bit executable arm64"*) ;;
-  *) echo "$core is not the macOS arm64 core; run noctur-desktop's prepare.mjs --arm64 --mac" >&2; exit 1 ;;
-esac
 
 NOCTUR_BUILD="$build, $commit" cargo build --release -p noctur-app \
   --features "release${NOCTUR_TEST_FEATURES:+,$NOCTUR_TEST_FEATURES}"
@@ -41,11 +34,11 @@ root="$out/root"
 app="$root/Noctur.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/sidecar" "$app/Contents/Resources/files"
 cp target/release/noctur "$app/Contents/MacOS/Noctur"
-cp "$core" "$app/Contents/Resources/sidecar/mihomo"
+cp extra/macos/mihomo "$app/Contents/Resources/sidecar/mihomo"
 for name in country.mmdb geoip.metadb geoip.dat geosite.dat ASN.mmdb; do
-  cp "$extra/files/$name" "$app/Contents/Resources/files/$name"
+  cp "extra/files/$name" "$app/Contents/Resources/files/$name"
 done
-cp "$projects/noctur-desktop/build/icon.icns" "$app/Contents/Resources/icon.icns"
+cp packaging/macos/icon.icns "$app/Contents/Resources/icon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

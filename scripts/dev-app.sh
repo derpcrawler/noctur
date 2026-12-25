@@ -11,16 +11,14 @@ cd "$(dirname "$0")/.."
 if ! command -v cargo >/dev/null; then
   . "${CARGO_HOME:-$HOME/.cargo}/env"
 fi
-# Noctur 1.5's checkout, the folder noctur-desktop, sits beside this one; a git worktree elsewhere finds it
-# through the shared .git.
-projects="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)"
-NOCTUR_DESKTOP_EXTRA="$projects/noctur-desktop/extra" cargo build --release -p noctur-app --features frame-log
+sh scripts/fetch.sh
+cargo build --release -p noctur-app --features frame-log
 app="$HOME/Applications/Noctur Dev.app"
 mkdir -p "$HOME/Applications"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/noctur "$app/Contents/MacOS/noctur-dev"
-cp "$projects/noctur-desktop/build/icon.icns" "$app/Contents/Resources/icon.icns"
+cp packaging/macos/icon.icns "$app/Contents/Resources/icon.icns"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

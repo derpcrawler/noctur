@@ -33,12 +33,8 @@ pub fn options() -> Options {
         "Library/Application Support"
     });
     let data = std::env::var_os("NOCTUR_DATA").map_or_else(|| base.join(NAME), PathBuf::from);
-    // The core and the geo files of 1.5's source folder, beside this one. A build from a git worktree elsewhere
-    // gets the folder from scripts/dev-app.sh.
-    let resources = option_env!("NOCTUR_DESKTOP_EXTRA").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../noctur-desktop/extra"),
-        PathBuf::from,
-    );
+    // The core and the geo files that scripts/fetch.sh puts there.
+    let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extra");
     let resources = std::env::var_os("NOCTUR_RESOURCES").map_or(resources, PathBuf::from);
     let locations = Locations {
         name: NAME.into(),
