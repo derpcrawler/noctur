@@ -1,3 +1,23 @@
+## 1.6.0
+
+### New
+
+- Full rewrite in Rust, no more Electron: up to 5x faster startup, 5x less memory, 4x less CPU and a 3x smaller download.
+- Liquid Glass is rendered on the GPU and stays smooth on large screens.
+
+### Improved
+
+- Security fixes for subscriptions, the core and updates.
+- Mihomo core 1.19.36 ships by default.
+- Noctur tells you when another app is using the proxy port.
+- Small interface improvements and tweaks.
+
+### Fixed
+
+- Disconnect always turns off TUN and the system proxy.
+- TUN, system proxy and DNS fixes.
+- Bug fixes.
+
 ## 1.6.0-beta.3
 
 ### Improved

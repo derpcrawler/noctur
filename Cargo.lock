@@ -2472,7 +2472,7 @@ dependencies = [
 
 [[package]]
 name = "noctur-app"
-version = "1.6.0-beta.3"
+version = "1.6.0"
 dependencies = [
  "base64 0.23.1",
  "block2 0.6.2",
@@ -2505,7 +2505,7 @@ dependencies = [
 
 [[package]]
 name = "noctur-core"
-version = "1.6.0-beta.3"
+version = "1.6.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2531,7 +2531,7 @@ dependencies = [
 
 [[package]]
 name = "noctur-run"
-version = "1.6.0-beta.3"
+version = "1.6.0"
 dependencies = [
  "chrono",
  "windows-sys 0.61.2",
