@@ -431,16 +431,17 @@ FunctionEnd
 ; the user's AppData stays, as in 1.5.
 ;
 ; With --updated it is Noctur 1.5's installer that runs it, going back from 1.6, and the tasks and firewall
-; rules stay. The login task "noctur" is pointed at 1.5's launcher in the data folder, as 1.5 writes it:
-; 1.5 only checks that the task is there and would leave it pointing at 1.6's launcher, removed here. 1.5
-; puts its launcher in the data folder at each start, so if it is not there yet (1.6 was installed without
-; 1.5 before it), a login before 1.5's first start starts nothing.
+; rules stay. Both tasks, "noctur" at login and "noctur-run", through which 1.5 opens as administrator, are pointed
+; at 1.5's launcher in the data folder, as 1.5 writes them: 1.5 only checks that they are there, and with one
+; that starts 1.6's launcher, removed here, it would not open at all. 1.5 puts its launcher in the data folder at
+; each start, so if it is not there yet (1.6 was installed without 1.5 before it), a login before 1.5's first
+; start starts nothing.
 Section "Uninstall"
   Call un.CloseNoctur
   Call un.TakeBackProxy
   ${If} $updated == 1
     ; \" is a quote that reaches PowerShell.
-    nsExec::Exec `"${POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "if (Get-ScheduledTask -TaskName 'noctur' -ErrorAction SilentlyContinue) { $$l = Join-Path $$env:APPDATA 'noctur\tasks\noctur-run.exe'; Set-ScheduledTask -TaskName 'noctur' -Action (New-ScheduledTaskAction -Execute ('\"' + $$l + '\"') -Argument '\"$INSTDIR\${EXE}\"') | Out-Null }"`
+    nsExec::Exec `"${POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$l = Join-Path $$env:APPDATA 'noctur\tasks\noctur-run.exe'; $$a = New-ScheduledTaskAction -Execute ('\"' + $$l + '\"') -Argument '\"$INSTDIR\${EXE}\"'; foreach ($$n in 'noctur', 'noctur-run') { if (Get-ScheduledTask -TaskName $$n -ErrorAction SilentlyContinue) { Set-ScheduledTask -TaskName $$n -Action $$a | Out-Null } }"`
     Pop $0
   ${Else}
     nsExec::Exec '"$SYSDIR\schtasks.exe" /delete /tn "noctur-run" /f'
