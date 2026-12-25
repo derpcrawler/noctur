@@ -28,7 +28,7 @@
 - In-app updates on macOS and Windows
 - English, Russian, Chinese
 
-## Rewritten in Rust, no Electron
+## Rewritten in Rust
 
 Many mihomo clients are built with Electron or other web technologies, and so was Noctur 1.5. Noctur 1.6 is a full rewrite in Rust with a native, GPU-rendered interface.
 
