@@ -169,6 +169,8 @@ enum Message {
         result: Result<Option<noctur_core::update::Update>, Error>,
         said: bool,
     },
+    /// Update was clicked, and this is the version to install.
+    UpdateChosen(Result<noctur_core::update::Update, Error>),
     UpdateInstalled(Result<(), Error>),
     CoreVersion(Option<String>),
     CoreState(noctur_core::core::CoreVersions, TunRights),
@@ -720,17 +722,29 @@ impl App {
                     let busy =
                         self.model.update.as_ref().is_some_and(|line| line.phase != UpdatePhase::Offered);
                     if !busy {
-                        self.model.update = Some(UpdateLine {
-                            version: update.version.clone(),
-                            notes: update.notes.clone(),
-                            page: update.page.clone(),
-                            installable: update.installable(),
-                            phase: UpdatePhase::Offered,
-                            notes_open: false,
-                        });
-                        self.update = Some(update);
+                        self.offer(update);
                     }
                 }
+            }
+            Message::UpdateChosen(result) => {
+                let Some(library) = self.library.clone() else { return Task::none() };
+                let Ok(update) = result else {
+                    if let Some(line) = &mut self.model.update {
+                        line.phase = UpdatePhase::Offered;
+                    }
+                    return Task::none();
+                };
+                self.offer(update.clone());
+                if !update.installable() {
+                    system::open_link(&update.page);
+                    return Task::none();
+                }
+                if let Some(line) = &mut self.model.update {
+                    line.phase = UpdatePhase::Downloading(0);
+                }
+                return Task::future(async move {
+                    Message::UpdateInstalled(library.install_update(&update).await)
+                });
             }
             Message::UpdateInstalled(result) => {
                 let Some(line) = &mut self.model.update else { return Task::none() };
@@ -1765,17 +1779,13 @@ impl App {
             Action::Core(change) => return self.change_core(library, change),
             Action::InstallUpdate => {
                 let Some(update) = self.update.clone() else { return Task::none() };
-                if !update.installable() {
-                    system::open_link(&update.page);
-                    return Task::none();
-                }
                 if let Some(line) = &mut self.model.update {
-                    line.phase = UpdatePhase::Downloading(0);
+                    line.phase = UpdatePhase::Checking;
                     line.notes_open = false;
                 }
-                return Task::future(async move {
-                    Message::UpdateInstalled(library.install_update(&update).await)
-                });
+                return Task::future(
+                    async move { Message::UpdateChosen(library.newest_update(&update).await) },
+                );
             }
             Action::CancelUpdate => library.cancel_update(),
             Action::ToggleNotes => {
@@ -1970,6 +1980,19 @@ impl App {
             }
             None => Task::none(),
         }
+    }
+
+    /// Shows a newer Noctur on Home.
+    fn offer(&mut self, update: noctur_core::update::Update) {
+        self.model.update = Some(UpdateLine {
+            version: update.version.clone(),
+            notes: update.notes.clone(),
+            page: update.page.clone(),
+            installable: update.installable(),
+            phase: UpdatePhase::Offered,
+            notes_open: false,
+        });
+        self.update = Some(update);
     }
 
     /// Looks for a newer Noctur, unless Settings says not to. Nothing is said about the answer: a newer

@@ -243,6 +243,64 @@ async fn a_draft_is_never_offered() {
     assert_eq!(offered_to("1.6.0-beta.1", &list).await.as_deref(), Some("1.6.0-beta.2"));
 }
 
+/// A list of releases that grows, and with it a Noctur that was offered beta 2 before beta 3 came.
+async fn offered_beta_2(
+    then: impl Fn(&Request) -> Response + Send + Sync + 'static,
+) -> (Fake, Arc<Noctur>, Server) {
+    let (fake, mac) = (Fake::new(), Mac::new(&[]));
+    let asked = std::sync::atomic::AtomicBool::new(false);
+    let github = Server::start(move |request: &Request| {
+        if asked.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return then(request);
+        }
+        beta(request, "2", true)
+    })
+    .await;
+    let mut options = fake.options();
+    options.runner = mac;
+    options.github = github.address.clone();
+    options.version = "1.6.0-beta.1".into();
+    let noctur = Noctur::open(options).await.unwrap();
+    (fake, noctur, github)
+}
+
+/// A list with one beta, with or without its files.
+fn beta(request: &Request, number: &str, files: bool) -> Response {
+    let host = request.header("host").unwrap();
+    let assets: Vec<_> = ["arm64.pkg", "x64-setup.exe"]
+        .iter()
+        .filter(|_| files)
+        .map(|suffix| {
+            json!({
+                "name": format!("Noctur_1.6.0-beta.{number}_{suffix}"),
+                "browser_download_url": format!("http://{host}/package"),
+                "digest": format!("sha256:{}", "a".repeat(64))
+            })
+        })
+        .collect();
+    let release = json!({"tag_name": format!("v1.6.0-beta.{number}"), "prerelease": true, "assets": assets});
+    Response::new(200, json!([release]).to_string())
+}
+
+// Guards against an update that installs the version of an old offer, hours after a newer one came. Guards
+// also against an update that cannot go on because GitHub does not answer, or answers with a release whose
+// files are still on their way.
+#[tokio::test]
+async fn an_old_offer_becomes_the_newest_version() {
+    type Answer = fn(&Request) -> Response;
+    let cases: [(Answer, &str); 3] = [
+        (|request| beta(request, "3", true), "1.6.0-beta.3"),
+        (|request| beta(request, "3", false), "1.6.0-beta.2"),
+        (|_| Response::new(500, ""), "1.6.0-beta.2"),
+    ];
+    for (then, expected) in cases {
+        let (_fake, noctur, _github) = offered_beta_2(then).await;
+        let offer = noctur.check_for_update().await.unwrap().unwrap();
+        assert_eq!(offer.version, "1.6.0-beta.2");
+        assert_eq!(noctur.newest_update(&offer).await.unwrap().version, expected);
+    }
+}
+
 fn app_release(digest: String) -> impl Fn(&Request) -> Response {
     move |request| {
         if request.path() == "/repos/derpcrawler/noctur/releases/latest" {

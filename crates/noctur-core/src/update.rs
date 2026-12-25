@@ -140,6 +140,9 @@ const PACKAGE: &str = if cfg!(windows) {
     "arm64.pkg"
 };
 
+/// How long an update waits for GitHub to name the newest version before the offered one is installed.
+const NEWEST_WAIT: Duration = Duration::from_secs(10);
+
 /// Codes the script for macOS ends with.
 const WRONG_CHECKSUM: i32 = 12;
 const INSTALLER_FAILED: i32 = 13;
@@ -193,6 +196,19 @@ impl Noctur {
         Ok(newest.and_then(|(_, release)| offered(release, &self.version, PACKAGE)).map(for_this_copy))
     }
 
+    /// What an update offered earlier has become: the newest version, since the offer can be hours old. The
+    /// offer stands when nobody answers in time, or when Noctur can install only that one: a release's files
+    /// can come after the release itself. `cancel_update` ends the wait with `Error::Cancelled`.
+    pub async fn newest_update(&self, offered: &Update) -> Result<Update, Error> {
+        tokio::select! {
+            found = tokio::time::timeout(NEWEST_WAIT, self.check_for_update()) => Ok(match found {
+                Ok(Ok(Some(newest))) if newest.installable() || !offered.installable() => newest,
+                _ => offered.clone(),
+            }),
+            () = self.update_cancel.notified() => Err(Error::Cancelled),
+        }
+    }
+
     /// Downloads an update and installs it. After an Ok the caller shuts down and exits; the new version
     /// opens by itself. `cancel_update` ends the download with `Error::Cancelled`.
     pub async fn install_update(self: &Arc<Self>, update: &Update) -> Result<(), Error> {
@@ -218,7 +234,7 @@ impl Noctur {
         }
     }
 
-    /// Ends the download of an update. Nothing happens once the installation has begun.
+    /// Ends the look for the newest version or the download of an update. Nothing happens once the installation has begun.
     pub fn cancel_update(&self) {
         self.update_cancel.notify_waiters();
     }

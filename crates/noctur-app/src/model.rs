@@ -247,6 +247,8 @@ pub struct UpdateLine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdatePhase {
     Offered,
+    /// Update was clicked, and Noctur asks for the newest version.
+    Checking,
     /// Percent.
     Downloading(u8),
     /// The system asks for the password.

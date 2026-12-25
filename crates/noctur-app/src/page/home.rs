@@ -762,6 +762,13 @@ fn update_line<'a>(m: &'a Model, line: &'a UpdateLine) -> View<'a> {
     };
     let mut row = row![].spacing(10).align_y(Alignment::Center).padding([0, 4]).height(28);
     match line.phase {
+        UpdatePhase::Checking => {
+            row = row
+                .push(mark)
+                .push(icon(Icon::Spinner, 14.0).spinning(true))
+                .push(words(t.checking.into()))
+                .push(link(t.cancel, Action::CancelUpdate));
+        }
         UpdatePhase::Downloading(percent) => {
             let share = f32::from(percent) / 100.0;
             row = row
