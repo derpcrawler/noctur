@@ -785,10 +785,12 @@ impl App {
                     Ok(None) => {}
                     Err(e) => self.complain(&e),
                 }
+                let front = self.after_password();
                 if let Some(library) = self.library.clone() {
-                    return Task::future(async move {
+                    let state = Task::future(async move {
                         Message::CoreState(library.core_versions().await, library.tun_rights().await)
                     });
+                    return Task::batch([front, state]);
                 }
             }
             Message::PanelUpdated(result) => {
@@ -806,6 +808,7 @@ impl App {
                 if let Err(e) = result {
                     self.complain(&e);
                 }
+                return self.after_password();
             }
             Message::Pasted(text) => {
                 if let (Some(form), Some(text)) = (&mut self.model.form, text) {
@@ -915,6 +918,15 @@ impl App {
 
     fn place_file(&self) -> Option<std::path::PathBuf> {
         Some(self.library.as_ref()?.paths().data().join("window-state.json"))
+    }
+
+    /// Once the system's password prompt is gone, macOS leaves the window behind those of other apps.
+    fn after_password(&self) -> Task<Message> {
+        #[cfg(target_os = "macos")]
+        if let Some(id) = self.window.filter(|_| !self.focused) {
+            return window::run(id, crate::mac::bring_to_front).discard();
+        }
+        Task::none()
     }
 
     /// Brings the window to the front, and makes one when there is none. `why` goes to the window's log.

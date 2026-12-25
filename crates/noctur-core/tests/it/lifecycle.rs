@@ -466,6 +466,40 @@ async fn a_core_left_by_the_older_version_is_stopped() {
     assert!(!listens(&socket), "the core of 1.5 still runs");
 }
 
+// Guards against a core that forgets the chosen servers and updates no rule set after its rights were taken back:
+// what it made as root it can only read as the user. Files without the right to write stand for root's here.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_core_without_rights_can_write_what_one_with_rights_left() {
+    use std::os::unix::fs::PermissionsExt;
+    let fake = Fake::new();
+    let work = fake.data().join("work");
+    fake.write_data("work/cache.db", "chosen servers");
+    fake.write_data("work/ruleset/ads.mrs", "ads");
+    fake.write_data("work/ruleset/of/games.mrs", "games");
+    let mode = |name: &str, mode: u32| {
+        std::fs::set_permissions(work.join(name), PermissionsExt::from_mode(mode)).unwrap();
+    };
+    ["cache.db", "ruleset/ads.mrs", "ruleset/of/games.mrs"].iter().for_each(|file| mode(file, 0o444));
+    ["ruleset/of", "ruleset"].iter().for_each(|folder| mode(folder, 0o555));
+
+    fake.open().await.start_core().await.unwrap();
+    let files =
+        [("cache.db", "chosen servers"), ("ruleset/ads.mrs", "ads"), ("ruleset/of/games.mrs", "games")];
+    for (file, text) in files {
+        assert_eq!(std::fs::read_to_string(work.join(file)).unwrap(), text);
+        std::fs::write(work.join(file), "new").unwrap();
+    }
+    std::fs::write(work.join("ruleset/of/more.mrs"), "more").unwrap();
+    // For the end of the test, which removes everything.
+    for entry in std::fs::read_dir(&work).unwrap() {
+        let path = entry.unwrap().path();
+        if path.to_string_lossy().ends_with(".replaced") {
+            std::process::Command::new("chmod").args(["-R", "u+w"]).arg(path).status().unwrap();
+        }
+    }
+}
+
 // Guards against a program that is no core keeping Noctur from opening: it answers, or never does, at the place
 // of 1.5's socket, which on a Mac any program can take.
 #[tokio::test]

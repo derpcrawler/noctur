@@ -164,6 +164,13 @@ impl Worker {
         if let Some(generated) = noctur.generated() {
             noctur.before_port_opens(&generated).await;
         }
+        // No core runs now that could have one of the files open.
+        #[cfg(target_os = "macos")]
+        if !crate::platform::tun_rights::has_rights(&launch.program)
+            && let Err(e) = crate::platform::root_files::take_over(&folder)
+        {
+            noctur.log.note("Manager", &format!("Files of the core with rights stay root's: {e}"));
+        }
         let wait = noctur.providers.expect(providers);
         let ticket = noctur.tun_check.begin();
         let (seen, controller) = oneshot::channel();

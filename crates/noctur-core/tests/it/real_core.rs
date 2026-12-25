@@ -146,6 +146,36 @@ async fn real_core_runs_under_the_library() {
     assert!(!std::fs::read_to_string(log).unwrap().contains("Core not ready"));
 }
 
+// Guards against a chosen server that is forgotten at each start after the core's rights were taken back: mihomo keeps
+// it in a file that the core with rights made as root. A file without the right to write stands for it.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+#[ignore = "needs the real mihomo"]
+async fn real_core_remembers_the_server_without_its_rights() {
+    let fake = Fake::new();
+    std::fs::remove_file(fake.program()).unwrap();
+    std::fs::copy(real_core(), fake.program()).unwrap();
+    fake.write_data(
+        "profiles/default.yaml",
+        "proxy-groups: [{name: Main, type: select, proxies: [REJECT, DIRECT]}]\nrules: ['MATCH,Main']\n",
+    );
+    let mut options = fake.options();
+    options.limits = Default::default();
+    let noctur = noctur_core::Noctur::open(options).await.unwrap();
+    noctur.start_core().await.unwrap().await.unwrap().unwrap();
+    noctur.stop_core().await;
+    let cache = fake.data().join("work/cache.db");
+    std::fs::set_permissions(&cache, std::os::unix::fs::PermissionsExt::from_mode(0o444)).unwrap();
+
+    noctur.start_core().await.unwrap().await.unwrap().unwrap();
+    noctur.select_proxy("Main", "DIRECT").await.unwrap();
+    noctur.stop_core().await;
+    noctur.start_core().await.unwrap().await.unwrap().unwrap();
+    let groups = noctur.groups().await.unwrap();
+    assert_eq!(groups[0].proxy.now, "DIRECT");
+    noctur.shut_down().await;
+}
+
 // Guards against another text or answer when the core's port is taken, with which Noctur would show "Connected"
 // and send the system to the program that has it.
 #[tokio::test]

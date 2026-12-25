@@ -54,6 +54,22 @@ pub fn prepare_window(window: &dyn iced::window::Window) {
     window.setToolbarStyle(NSWindowToolbarStyle::Unified);
 }
 
+/// Puts the window in front of the others and gives it the keyboard. The first is asked of the window itself, as macOS
+/// may refuse to make an app the active one that is not.
+pub fn bring_to_front(window: &dyn iced::window::Window) {
+    let Some(main) = MainThreadMarker::new() else { return };
+    let Ok(RawWindowHandle::AppKit(handle)) = window.window_handle().map(|handle| handle.as_raw()) else {
+        return;
+    };
+    // SAFETY: as in `prepare_window`.
+    let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let Some(window) = view.window() else { return };
+    window.orderFrontRegardless();
+    window.makeKeyWindow();
+    #[expect(deprecated, reason = "its successor is only in macOS 14")]
+    NSApplication::sharedApplication(main).activateIgnoringOtherApps(true);
+}
+
 /// The Edit menu sends its commands to the view that has the keyboard. winit's view does not know them, so
 /// the menu's items would do nothing, and their keys might be lost with them. Each command here presses its
 /// own keys on the view, which iced's text fields understand.

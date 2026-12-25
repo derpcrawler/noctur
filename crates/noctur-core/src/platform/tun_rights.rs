@@ -23,7 +23,7 @@ pub struct TunRights {
 }
 
 #[cfg(target_os = "macos")]
-fn has_rights(core: &Path) -> bool {
+pub(crate) fn has_rights(core: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     core.metadata().is_ok_and(|meta| meta.uid() == 0 && meta.mode() & 0o4000 != 0)
 }
