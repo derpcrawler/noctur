@@ -869,6 +869,7 @@ impl App {
             }
             window::Event::Resized(size) => {
                 self.model.size = size;
+                self.model.settings_end = None;
                 // Maximized, it keeps the size and place it had before.
                 #[cfg(windows)]
                 if self.note_corner() {
@@ -1887,7 +1888,7 @@ impl App {
                 let y = page::go_to_section(&mut self.model, at);
                 return operation::scroll_to(page::SETTINGS_LIST, scrollable::AbsoluteOffset { x: 0.0, y });
             }
-            Action::SettingsScrolled(y) => page::settings_scrolled(&mut self.model, y),
+            Action::SettingsScrolled(y, end) => page::settings_scrolled(&mut self.model, y, end),
             Action::OpenMenu { group, at } => return self.open_menu(group, at),
             Action::CloseMenu => self.model.menu = None,
             Action::Search(search) => {
@@ -2384,6 +2385,7 @@ impl App {
         self.model.fields.interval = app.network_detection_seconds().to_string();
         self.model.fields.bypass = app.network_detection_bypass().join(", ");
         self.model.section = 0;
+        self.model.settings_end = None;
         let login = library.clone();
         Task::batch([
             Task::future(async move { Message::LoginItem(login.starts_at_login().await) }),

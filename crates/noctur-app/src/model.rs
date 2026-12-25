@@ -546,7 +546,8 @@ pub enum Action {
     GoToSection(usize),
     /// Eclipse or Void with its moving background, or with None the flat page colour of the skin in use.
     Skin(Option<crate::ui::look::Skin>),
-    SettingsScrolled(f32),
+    /// How far, and how far it can go.
+    SettingsScrolled(f32, f32),
     Core(CoreChange),
     /// Waits for the keys of a shortcut, for the setting that holds it.
     RecordShortcut(&'static str),
@@ -940,6 +941,8 @@ pub struct Model {
     /// The section last chosen in the index, while the list stays where that put it.
     pub section_jump: Option<Jump>,
     pub settings_scrolled: f32,
+    /// How far the page can be scrolled, once it was.
+    pub settings_end: Option<f32>,
     /// None until the system has been asked.
     pub starts_at_login: Option<bool>,
     pub on_top: bool,
@@ -1056,6 +1059,7 @@ impl Model {
             section: 0,
             section_jump: None,
             settings_scrolled: 0.0,
+            settings_end: None,
             starts_at_login: None,
             on_top: false,
             checking_update: false,

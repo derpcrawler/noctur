@@ -57,7 +57,10 @@ pub fn page(m: &Model) -> View<'_> {
         .id(LIST)
         .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::hidden()))
         .style(move |_, status| scroll_bar(look.fg, status))
-        .on_scroll(|at| Action::SettingsScrolled(at.absolute_offset().y))
+        .on_scroll(|view| {
+            let end = view.content_bounds().height - view.bounds().height;
+            Action::SettingsScrolled(view.absolute_offset().y, end)
+        })
         .height(Length::Fill);
     // The list scrolls under the title. The index lies over the band with the title, so that the band
     // spans the page.
@@ -112,7 +115,8 @@ fn layout(m: &Model) -> (Vec<f32>, f32) {
         .iter()
         .map(|section| {
             let top = y;
-            let rows: f32 = section.rows.iter().map(|row| row.height).sum::<f32>() + 2.0 * EDGE;
+            // No line under the last row.
+            let rows: f32 = section.rows.iter().map(|row| row.height).sum::<f32>() - 1.0 + 2.0 * EDGE;
             let after = if section.after.is_some() { 12.0 + 2.0 * 18.0 } else { 0.0 };
             y += TITLE + rows + after + AFTER;
             top
@@ -126,8 +130,12 @@ fn section_tops(m: &Model) -> Vec<f32> {
     layout(m).0
 }
 
-/// How far the list scrolls at most: it ends at the bottom of the window.
+/// How far the list scrolls at most: it ends at the bottom of the window. The list says it itself once it was
+/// scrolled; before that it is worked out, and texts of another length can put it a little off.
 fn bottom(m: &Model, total: f32) -> f32 {
+    if let Some(end) = m.settings_end {
+        return end;
+    }
     let shown = m.size.height - HEADER + super::ROOM;
     (super::ROOM + total - shown).max(0.0)
 }
@@ -157,8 +165,9 @@ pub fn go_to_section(m: &mut Model, at: usize) -> f32 {
 /// The list was scrolled to `at`. A section chosen in the index stays chosen while the list stays where
 /// the click put it: near the end the list cannot bring a short section to the top, so the place alone
 /// would name the one above it.
-pub fn scrolled(m: &mut Model, at: f32) {
+pub fn scrolled(m: &mut Model, at: f32, end: f32) {
     m.settings_scrolled = at;
+    m.settings_end = Some(end);
     match &mut m.section_jump {
         Some(jump) if jump.landed.is_none() => {
             jump.landed = Some(at);
@@ -635,19 +644,30 @@ mod tests {
         let last = tops.len() - 1;
         // A window that shows the last two sections whole: neither can reach the top.
         m.size.height = HEADER + total - tops[last - 1] + 60.0;
-        assert!(tops[last - 1] > bottom(&m, total));
+        let end = bottom(&m, total);
+        assert!(tops[last - 1] > end);
         for clicked in [last, last - 1] {
             m.section_jump = None;
             let landed = go_to_section(&mut m, clicked);
-            scrolled(&mut m, landed);
+            scrolled(&mut m, landed, end);
             assert_eq!(m.section, clicked);
             // Scrolled by hand, the place decides again.
-            scrolled(&mut m, 0.0);
+            scrolled(&mut m, 0.0, end);
             assert_eq!(m.section, 0);
         }
-        // At its end without a click the list shows the last section.
-        let end = bottom(&m, total);
-        scrolled(&mut m, end);
-        assert_eq!(m.section, last);
+    }
+
+    // Guards against Shortcuts marked at the end of the page: where that is, the list knows, and a sum of the rows is
+    // some points off.
+    #[test]
+    fn the_last_section_is_marked_at_the_end() {
+        let mut m = crate::sample::home(true);
+        let (tops, total) = layout(&m);
+        for off in [-20.0, 0.0, 20.0] {
+            m.settings_end = None;
+            let end = bottom(&m, total) + off;
+            scrolled(&mut m, end, end);
+            assert_eq!(m.section, tops.len() - 1, "{off}");
+        }
     }
 }
