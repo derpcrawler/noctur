@@ -232,10 +232,11 @@ fn status(m: &Model) -> View<'_> {
     // The route starts 6 px further left than the title, where its surface begins.
     let words =
         column![container(title).padding(Padding::ZERO.left(6)).height(32), way(m)].width(Length::Fill);
+    // The button ends where the cards do, as Test All below it.
     row![words, button]
         .spacing(16)
         .align_y(Alignment::Center)
-        .padding(Padding { top: 4.0, right: 17.0, bottom: 4.0, left: 11.0 })
+        .padding(Padding { top: 4.0, right: 0.0, bottom: 4.0, left: 11.0 })
         .height(64)
         .into()
 }
@@ -580,7 +581,7 @@ fn groups(m: &Model) -> View<'_> {
     let look = m.look;
     let title = row![label(m.t.proxy_groups).medium().color(look.fg).width(Length::Fill), test_all(m, PAGE)]
         .align_y(Alignment::Center)
-        .padding(Padding::ZERO.left(4).right(8))
+        .padding(Padding::ZERO.left(4))
         .height(24);
     let width = m.size.width - SIDEBAR - 2.0 * SIDE;
     let columns = (((width + GAP) / (TILE + GAP)).floor() as usize).max(1);
