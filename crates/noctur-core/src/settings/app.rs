@@ -11,6 +11,9 @@ pub fn is_valid(map: &Map) -> bool {
     map.map("sysProxy").is_some()
 }
 
+/// Set in a new install until the user has chosen how Home looks.
+pub const CHOOSE_HOME: &str = "chooseHome";
+
 /// A copy of the app's settings. A setting that is missing or has the wrong type reads as its default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppSettings(pub Map);

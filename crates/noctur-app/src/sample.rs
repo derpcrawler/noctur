@@ -111,7 +111,7 @@ pub fn home(dark: bool) -> Model {
     m.profiles = vec![profile.clone(), local];
     m.profile = Some(profile);
     m.connected = true;
-    m.since = Some(m.now);
+    m.since = Some(m.now - 8_077_000);
     m.addresses_allowed = Some(true);
     let tile = |ip: &str, ipv6: &str, provider: &str, city: &str, country: &str, flag: &str| AddressTile {
         info: Some(AddressInfo {
@@ -241,6 +241,10 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
                 ),
             };
             m.question = Some(crate::model::Question::Import { url, name: Some(name) });
+        }
+        "welcome" | "welcome-minimal" => {
+            m.app.0.set(noctur_core::settings::app::CHOOSE_HOME, true);
+            m.wants_minimal = name == "welcome-minimal";
         }
         "empty" | "profiles-empty" => {
             m.has_profiles = false;

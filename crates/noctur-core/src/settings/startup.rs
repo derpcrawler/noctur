@@ -24,6 +24,7 @@ pub struct Opened {
 
 /// Prepares the data folder and opens the settings.
 pub fn prepare(paths: &Paths) -> io::Result<Opened> {
+    let new_install = is_new_install(paths);
     copy_old_settings(paths)?;
     for folder in [paths.profiles(), paths.rules(), paths.work(None), paths.logs(), paths.check()] {
         std::fs::create_dir_all(folder)?;
@@ -40,7 +41,10 @@ pub fn prepare(paths: &Paths) -> io::Result<Opened> {
     let profiles = SettingsFile::open(paths.profile_list(), crate::profile::is_valid, defaults::profile_list);
 
     let filled = filled_core(core.map());
-    let filled_app = filled_app(app.map(), core.map());
+    let mut filled_app = filled_app(app.map(), core.map());
+    if new_install {
+        filled_app.set(app::CHOOSE_HOME, true);
+    }
     if filled != *core.map() || !paths.core_settings().exists() {
         core.save(filled)?;
     }
@@ -51,6 +55,12 @@ pub fn prepare(paths: &Paths) -> io::Result<Opened> {
     let days = app::AppSettings(app.map().clone()).max_log_days();
     remove_old_files(paths, days);
     Ok(Opened { app, core, profiles })
+}
+
+/// Whether no version of Noctur has kept settings here.
+fn is_new_install(paths: &Paths) -> bool {
+    let app = paths.app_settings();
+    ![app.with_extension("yaml.backup"), app, paths.profile_list()].iter().any(|file| file.exists())
 }
 
 /// Copies the geo files the app brings along into a work folder that does not have them.
@@ -228,6 +238,18 @@ mod tests {
         assert_eq!(core.0.i64("mixed-port"), Some(7000));
         assert_eq!(core.mode(), core::Mode::Rule);
         assert!(!core.0.contains("external-controller-unix"));
+    }
+
+    // Guards against the question of the first start put to someone who has used Noctur, or lost before it is answered.
+    #[test]
+    fn only_a_new_install_asks_how_home_looks() {
+        let asks = |f: &Fixture| prepare(&f.paths).unwrap().app.map().truthy(app::CHOOSE_HOME);
+        let new = fixture(&[]);
+        assert!(asks(&new) && asks(&new));
+        for used in ["config.yaml", "config.yaml.backup"] {
+            assert!(!asks(&fixture(&[(used, OLD_APP)])), "{used}");
+        }
+        assert!(!asks(&fixture(&[("profile.yaml", "items: []\n")])));
     }
 
     // Guards against a system proxy that was off before proxyMode existed turning itself on.

@@ -19,6 +19,7 @@ mod settings;
 mod sheets;
 mod sidebar;
 mod toast;
+mod welcome;
 
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack};
 use iced::{Alignment, Color, Length};
@@ -70,6 +71,19 @@ pub fn window(m: &Model) -> View<'_> {
     let background = Background::new(m.look, m.clock.clone(), m.moving, m.fps);
     if let Some(reason) = &m.fatal {
         return stack![background, toast::fatal(m, reason)].into();
+    }
+    if m.ready && m.app.0.truthy(noctur_core::settings::app::CHOOSE_HOME) {
+        let top = mouse_area(space().width(Length::Fill).height(strip(m)))
+            .on_press(Action::Drag)
+            .on_double_click(Action::Zoom);
+        let toasts = (!m.toasts.is_empty()).then(|| toast::toasts(m));
+        // A link can bring a profile already.
+        let question = m.question.as_ref().map(|question| question::question(m, question));
+        let mut layers = stack![background, welcome::page(m), top].push(toasts).push(question);
+        if m.windows_frame {
+            layers = layers.push(caption::buttons(m)).push(caption::edges(m));
+        }
+        return layers.into();
     }
     // A page with a title has its own top, which moves the window too.
     let (page, top): (View, f32) = match m.page {

@@ -1820,6 +1820,21 @@ impl App {
                     }
                 }
             }
+            Action::PickHome(minimal) => self.model.wants_minimal = minimal,
+            Action::KeepHome => {
+                let minimal = self.model.wants_minimal;
+                let mut patch = Map::new();
+                patch.set(noctur_core::settings::app::CHOOSE_HOME, false);
+                patch.set("homeLayout", if minimal { "minimal" } else { "full" });
+                if minimal {
+                    // Settings, Appearance turns them on again.
+                    patch.set("homeTraffic", false);
+                    patch.set("addressLookup", false);
+                }
+                if let Err(e) = library.change_app_settings(&patch) {
+                    self.complain(&e);
+                }
+            }
             Action::Skin(skin) => {
                 let mut patch = Map::new();
                 match skin {

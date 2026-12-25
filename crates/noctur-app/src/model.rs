@@ -544,6 +544,9 @@ pub enum Action {
     /// Windows: the tool that lets Store apps reach the proxy.
     OpenLoopbackTool,
     GoToSection(usize),
+    /// The first start: the picture of a Home was clicked, true for the minimalistic one, and then Continue.
+    PickHome(bool),
+    KeepHome,
     /// Eclipse or Void with its moving background, or with None the flat page colour of the skin in use.
     Skin(Option<crate::ui::look::Skin>),
     /// How far, and how far it can go.
@@ -946,6 +949,8 @@ pub struct Model {
     /// None until the system has been asked.
     pub starts_at_login: Option<bool>,
     pub on_top: bool,
+    /// The first start: the minimalistic Home is picked.
+    pub wants_minimal: bool,
     pub checking_update: bool,
     /// Windows: the firewall rules are being made again.
     pub resetting_firewall: bool,
@@ -1062,6 +1067,7 @@ impl Model {
             settings_end: None,
             starts_at_login: None,
             on_top: false,
+            wants_minimal: false,
             checking_update: false,
             resetting_firewall: false,
             core_version: None,

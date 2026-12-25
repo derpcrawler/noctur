@@ -394,13 +394,13 @@ fn appearance(m: &Model) -> Vec<Row<'_>> {
         }),
     ));
     if !minimal {
-        let tiles = m.app.0.str("homeGroups") != Some("list");
+        let list = m.app.0.str("homeGroups") == Some("list");
         rows.push(line(
             m,
             t.home_groups,
             None,
-            segmented(m, vec![t.groups_list, t.groups_tiles], Some(usize::from(tiles)), |at| {
-                Action::Set("homeGroups", Value::Text(if at == 0 { "list" } else { "tiles" }.into()))
+            segmented(m, vec![t.groups_tiles, t.groups_list], Some(usize::from(list)), |at| {
+                Action::Set("homeGroups", Value::Text(if at == 0 { "tiles" } else { "list" }.into()))
             }),
         ));
     }

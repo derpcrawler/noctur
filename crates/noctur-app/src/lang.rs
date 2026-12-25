@@ -170,7 +170,13 @@ texts! {
     traffic_home: "Traffic on Home", "Трафик на главной", "主页显示流量";
     home_layout: "Home", "Главная", "主页";
     layout_full: "Full", "Полная", "完整";
-    layout_minimal: "Minimal", "Простая", "简洁";
+    layout_minimal: "Minimalistic", "Минимальная", "简洁";
+    // The first start.
+    welcome: "Welcome to Noctur", "Добро пожаловать в Noctur", "欢迎使用 Noctur";
+    welcome_text: "Choose your home page. You can change it later in Settings.", "Выберите вид главной страницы. Его можно изменить в настройках.", "选择主页样式，之后可在设置中更改。";
+    welcome_full: "Traffic, IP addresses and proxy groups", "Трафик, IP-адреса и группы прокси", "流量、IP 地址和代理组";
+    welcome_minimal: "Just the connection", "Только подключение", "仅显示连接";
+    welcome_continue: "Continue", "Продолжить", "继续";
     home_groups: "Proxy Groups on Home", "Группы прокси на главной", "主页代理组";
     groups_list: "List", "Список", "列表";
     groups_tiles: "Tiles", "Плитки", "卡片";
