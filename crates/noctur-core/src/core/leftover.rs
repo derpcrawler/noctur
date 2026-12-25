@@ -6,23 +6,86 @@ use std::path::{Path, PathBuf};
 use super::process::{Signal, send_signal};
 use crate::api::CoreApi;
 use crate::error::Error;
+use crate::limits::StopLimits;
 use crate::noctur::Noctur;
 use crate::platform::protected::Account;
 
 /// Refuses to go on while Noctur 1.5 runs its core: both would write the same settings. The places of its
 /// sockets are open to every account, so an answer counts only when it is this user's or the system's, and
 /// comes from Noctur or a core. A program that cannot be looked at, as one of the system's, is believed.
-pub(crate) async fn check_older_version(endpoints: &[PathBuf]) -> Result<(), Error> {
+///
+/// A core that 1.5 left behind is stopped: when the desktop session ends on Linux, 1.5 goes and its core stays, and
+/// there would be no Noctur to quit.
+pub(crate) async fn check_older_version(endpoints: &[PathBuf], limits: StopLimits) -> Result<(), Error> {
     for endpoint in endpoints {
         let Some(listener) = listener(endpoint) else { continue };
         if listener.account == Account::Other || !listener.program.as_deref().is_none_or(can_be_noctur) {
             continue;
         }
-        if CoreApi::new(endpoint)?.version().await.is_ok() {
+        if CoreApi::new(endpoint)?.version().await.is_err() {
+            continue;
+        }
+        if !is_left_behind(listener.process) || !stop(endpoint, listener.process, limits).await {
             return Err(Error::OlderVersionRuns);
         }
     }
     Ok(())
+}
+
+/// Whether the program that started this one has ended: the system's first process, or the user's systemd, is its
+/// parent then. Windows keeps no such trace, and there 1.6's installer ends 1.5's core.
+fn is_left_behind(process: u32) -> bool {
+    match parent(process) {
+        Some(1) => true,
+        #[cfg(target_os = "linux")]
+        Some(parent) => {
+            std::fs::read_to_string(format!("/proc/{parent}/comm")).is_ok_and(|name| name.trim() == "systemd")
+        }
+        _ => false,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn parent(process: u32) -> Option<u32> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status")).ok()?;
+    status.lines().find_map(|line| line.strip_prefix("PPid:"))?.trim().parse().ok()
+}
+
+/// The short form: unlike the long one, macOS gives it for root's processes too, as the core is.
+#[cfg(target_os = "macos")]
+fn parent(process: u32) -> Option<u32> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdshortinfo>::zeroed();
+    let size = size_of::<libc::proc_bsdshortinfo>() as libc::c_int;
+    let process = process.try_into().ok()?;
+    // SAFETY: the buffer is of the size given, and all its fields are numbers, for which zeros are valid.
+    unsafe {
+        let form = libc::PROC_PIDT_SHORTBSDINFO;
+        let written = libc::proc_pidinfo(process, form, 0, info.as_mut_ptr().cast(), size);
+        (written == size).then(|| info.assume_init().pbsi_ppid)
+    }
+}
+
+#[cfg(windows)]
+fn parent(_process: u32) -> Option<u32> {
+    None
+}
+
+/// Stops the process that listens at this place, first kindly. False when it still listens in the end.
+async fn stop(endpoint: &Path, process: u32, limits: StopLimits) -> bool {
+    let start = tokio::time::Instant::now();
+    send_signal(process, Signal::Interrupt);
+    let mut killed = false;
+    while listener(endpoint).is_some_and(|now| now.process == process) {
+        if start.elapsed() >= limits.give_up {
+            return false;
+        }
+        if !killed && start.elapsed() >= limits.terminate {
+            send_signal(process, Signal::Kill);
+            killed = true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    true
 }
 
 fn can_be_noctur(program: &Path) -> bool {
@@ -49,18 +112,7 @@ impl Noctur {
             return;
         }
         self.log.note("Manager", &format!("Stopping core {process} of an earlier run"));
-        let limits = self.limits.stop;
-        let start = tokio::time::Instant::now();
-        send_signal(process, Signal::Interrupt);
-        let mut killed = false;
-        while listener(endpoint).is_some_and(|now| now.process == process) && start.elapsed() < limits.give_up
-        {
-            if !killed && start.elapsed() >= limits.terminate {
-                send_signal(process, Signal::Kill);
-                killed = true;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
+        stop(endpoint, process, self.limits.stop).await;
     }
 
     /// Nothing else can be there: the socket's folder belongs to this data folder.

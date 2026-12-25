@@ -126,7 +126,7 @@ impl Noctur {
             limits,
         } = options;
         // Before anything is written.
-        check_older_version(&older_endpoints).await?;
+        check_older_version(&older_endpoints, limits.stop).await?;
         let paths = Paths::prepare(locations)?;
         let opened = startup::prepare(&paths)?;
         let api = CoreApi::new(paths.core_endpoint())?;

@@ -446,6 +446,26 @@ async fn a_restart_does_not_start_a_core_behind_a_shutdown() {
     assert_eq!((fake.started().len(), fake.alive()), (1, 0));
 }
 
+// Guards against a Noctur that asks to quit a 1.5 which is gone: its core outlives it when the desktop session ends.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_core_left_by_the_older_version_is_stopped() {
+    let fake = Fake::new();
+    std::fs::remove_file(fake.program()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_fake-core"), fake.program()).unwrap();
+    let mut options = fake.options();
+    let socket = fake.path().join("older.sock");
+    options.older_endpoints = vec![socket.clone()];
+    // The shell starts it and ends.
+    let start = r#""$0" -d /nonexistent -ext-ctl-unix "$1" >/dev/null 2>&1 &"#;
+    let started =
+        std::process::Command::new("sh").args(["-c", start]).arg(fake.program()).arg(&socket).status();
+    assert!(started.unwrap().success());
+    eventually("the core of 1.5 listens", || listens(&socket)).await;
+    assert_eq!(Noctur::open(options).await.map(drop), Ok(()));
+    assert!(!listens(&socket), "the core of 1.5 still runs");
+}
+
 // Guards against a program that is no core keeping Noctur from opening: it answers, or never does, at the place
 // of 1.5's socket, which on a Mac any program can take.
 #[tokio::test]
