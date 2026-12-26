@@ -6,6 +6,8 @@
 
 <p align="center">Lightning fast native <a href="https://github.com/MetaCubeX/mihomo">mihomo</a> client written in Rust</p>
 
+<p align="center"><b>English</b> | <a href="./README.ru.md">Русский</a> | <a href="./README.zh-CN.md">简体中文</a></p>
+
 <p align="center">
   <a href="https://github.com/derpcrawler/noctur/releases/latest"><img src="https://img.shields.io/github/v/release/derpcrawler/noctur?label=latest"></a>
   <a href="./Cargo.toml"><img src="https://img.shields.io/badge/written%20in-Rust-b7410e?logo=rust"></a>
