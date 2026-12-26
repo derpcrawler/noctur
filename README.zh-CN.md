@@ -8,6 +8,8 @@
 
 <p align="center"><a href="./README.md">English</a> | <a href="./README.ru.md">Русский</a> | <b>简体中文</b></p>
 
+<p align="center"><sub>本项目的中文翻译由 AI 辅助完成，如有错误，敬请谅解。欢迎<a href="https://github.com/derpcrawler/noctur/issues">提交 issue</a> 帮助我们改进翻译。</sub></p>
+
 <p align="center">
   <a href="https://github.com/derpcrawler/noctur/releases/latest"><img src="https://img.shields.io/github/v/release/derpcrawler/noctur?label=latest"></a>
   <a href="./Cargo.toml"><img src="https://img.shields.io/badge/written%20in-Rust-b7410e?logo=rust"></a>
