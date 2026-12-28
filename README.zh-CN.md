@@ -28,6 +28,7 @@
 - TUN、DNS 和嗅探设置
 - 带校验的配置编辑器
 - 支持通过 `noctur://`、`clash://` 和 `mihomo://` 链接导入订阅
+- 支持 [Remnawave](https://github.com/remnawave/panel) 订阅和设备数量限制（[将 Noctur 添加到订阅页面](./docs/remnawave/README.md)）
 - mihomo 内核可单独更新，无需等待应用更新
 - macOS 和 Windows 支持应用内更新
 - 支持简体中文、英语和俄语

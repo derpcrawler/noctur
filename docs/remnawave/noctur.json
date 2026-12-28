@@ -1,0 +1,313 @@
+{
+  "svgLibrary": {
+    "DownloadIcon": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0\n          0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"\n          stroke-linejoin=\"round\"><path\n          stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M4 17v2a2 2 0 0 0\n          2 2h12a2 2 0 0 0 2 -2v-2\" /><path d=\"M7 11l5 5l5 -5\" /><path d=\"M12 4l0\n          12\" /></svg>",
+    "ExternalLink": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"\n            viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"\n            stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke=\"none\" d=\"M0\n            0h24v24H0z\" fill=\"none\"/><path d=\"M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0\n            2 2h10a2 2 0 0 0 2 -2v-6\" /><path d=\"M11 13l9 -9\" /><path d=\"M15 4h5v5\"\n            /></svg>",
+    "CloudDownload": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0\n          0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"\n          stroke-linejoin=\"round\"><path\n          stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M19 18a3.5 3.5 0 0\n          0 0 -7h-1a5 4.5 0 0 0 -11 -2a4.6 4.4 0 0 0 -2.1 8.4\" /><path d=\"M12 13l0\n          9\" /><path d=\"M9 19l3 3l3 -3\" /></svg>",
+    "Plus": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"\n            viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"\n            stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke=\"none\" d=\"M0 0h24v24H0z\"\n            fill=\"none\"/><path d=\"M12 5v14\" /><path d=\"M5 12h14\" /></svg>",
+    "Gear": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0\n          0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"\n          stroke-linejoin=\"round\"><path\n          stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M10.325 4.317c.426\n          -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31\n          .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724\n          1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0\n          0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573\n          -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756\n          -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826\n          -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z\" /><path d=\"M9 12a3 3 0\n          1 0 6 0a3 3 0 0 0 -6 0\" /></svg>",
+    "Check": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0\n          0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"\n          stroke-linejoin=\"round\"><path\n          stroke=\"none\" d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M5 12l5 5l10 -10\"\n          /></svg>",
+    "Noctur": "<svg width=\"50\" height=\"50\" viewBox=\"0 0 50 50\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<circle cx=\"23\" cy=\"27\" r=\"16.6\" stroke=\"#FAFAFA\" stroke-width=\"2.8\"/>\n<path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M23 9a18 18 0 1 1 0 36a18 18 0 1 1 0-36ZM20.88 14.12a15 15 0 1 0 0 30a15 15 0 1 0 0-30Z\" fill=\"#FAFAFA\"/>\n<circle cx=\"36.4\" cy=\"13.6\" r=\"5.6\" fill=\"#FAFAFA\"/>\n</svg>\n"
+  },
+  "apps": {
+    "windows": {
+      "name": "Noctur",
+      "svgIconKey": "Noctur",
+      "featured": false,
+      "blocks": [
+        {
+          "svgIconKey": "DownloadIcon",
+          "svgIconColor": "violet",
+          "title": {
+            "en": "Install the app",
+            "ru": "Установка приложения",
+            "zh": "安装应用"
+          },
+          "description": {
+            "en": "Download the file ending in _x64-setup.exe (Windows 10 or 11, x64) and run it. The installer is not signed with a Microsoft certificate. If Windows shows \"Windows protected your PC\", click More info, then Run anyway.",
+            "ru": "Скачайте файл, который заканчивается на _x64-setup.exe (Windows 10 или 11, x64), и запустите его. Установщик не подписан сертификатом Microsoft. Если появится окно «Windows защитила ваш компьютер», нажмите «Подробнее», затем «Выполнить в любом случае».",
+            "zh": "下载以 _x64-setup.exe 结尾的文件（Windows 10 或 11，x64）并运行。安装程序没有 Microsoft 证书签名。如果出现“Windows 已保护你的电脑”，请点击“更多信息”，然后点击“仍要运行”。"
+          },
+          "buttons": [
+            {
+              "type": "external",
+              "link": "https://github.com/derpcrawler/noctur/releases/latest",
+              "text": {
+                "en": "Download from GitHub",
+                "ru": "Скачать с GitHub",
+                "zh": "从 GitHub 下载"
+              },
+              "svgIconKey": "ExternalLink"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "CloudDownload",
+          "svgIconColor": "cyan",
+          "title": {
+            "en": "Add the subscription",
+            "ru": "Добавление подписки",
+            "zh": "添加订阅"
+          },
+          "description": {
+            "en": "Click the button below. Noctur opens and asks you to confirm the new profile.",
+            "ru": "Нажмите кнопку ниже. Откроется Noctur и попросит подтвердить новый профиль.",
+            "zh": "点击下方按钮，Noctur 会打开并请你确认新的订阅。"
+          },
+          "buttons": [
+            {
+              "type": "subscriptionLink",
+              "link": "noctur://install-config?url={{SUBSCRIPTION_LINK}}",
+              "text": {
+                "en": "Add subscription",
+                "ru": "Добавить подписку",
+                "zh": "添加订阅"
+              },
+              "svgIconKey": "Plus"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "Gear",
+          "svgIconColor": "cyan",
+          "title": {
+            "en": "If the subscription was not added",
+            "ru": "Если подписка не добавилась",
+            "zh": "如果订阅未添加成功"
+          },
+          "description": {
+            "en": "Copy the link. In Noctur, open Profiles, paste the link into the field at the top and click Import.",
+            "ru": "Скопируйте ссылку. В Noctur откройте «Профили», вставьте ссылку в поле вверху и нажмите «Импорт».",
+            "zh": "复制链接，在 Noctur 中打开“订阅”页面，将链接粘贴到顶部的输入框，然后点击“导入”。"
+          },
+          "buttons": [
+            {
+              "type": "copyButton",
+              "link": "{{SUBSCRIPTION_LINK}}",
+              "text": {
+                "en": "Copy link",
+                "ru": "Скопировать ссылку",
+                "zh": "复制链接"
+              },
+              "svgIconKey": "Plus"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "Check",
+          "svgIconColor": "teal",
+          "title": {
+            "en": "Connect",
+            "ru": "Подключение",
+            "zh": "连接"
+          },
+          "description": {
+            "en": "On Home, click Connect. You can choose a server on the Proxy Groups page.",
+            "ru": "На главной нажмите «Подключить». Сервер можно выбрать на странице «Группы прокси».",
+            "zh": "在首页点击“连接”。可在“代理组”页面选择服务器。"
+          },
+          "buttons": []
+        }
+      ]
+    },
+    "macos": {
+      "name": "Noctur",
+      "svgIconKey": "Noctur",
+      "featured": false,
+      "blocks": [
+        {
+          "svgIconKey": "DownloadIcon",
+          "svgIconColor": "violet",
+          "title": {
+            "en": "Install the app",
+            "ru": "Установка приложения",
+            "zh": "安装应用"
+          },
+          "description": {
+            "en": "Download the file ending in _arm64.pkg (Mac with Apple Silicon, macOS 13 or later) and open it. The installer is not signed with an Apple certificate. If macOS blocks it, open System Settings, Privacy & Security, click Open Anyway and run the installer again.",
+            "ru": "Скачайте файл, который заканчивается на _arm64.pkg (Mac с Apple Silicon, macOS 13 или новее), и откройте его. Установщик не подписан сертификатом Apple. Если macOS его заблокирует, откройте Системные настройки, «Конфиденциальность и безопасность», нажмите «Все равно открыть» и запустите установщик снова.",
+            "zh": "下载以 _arm64.pkg 结尾的文件（Apple 芯片的 Mac，macOS 13 或更高版本）并打开。安装程序没有 Apple 证书签名。如果被 macOS 拦截，请打开“系统设置”中的“隐私与安全性”，点击“仍要打开”，然后重新运行安装程序。"
+          },
+          "buttons": [
+            {
+              "type": "external",
+              "link": "https://github.com/derpcrawler/noctur/releases/latest",
+              "text": {
+                "en": "Download from GitHub",
+                "ru": "Скачать с GitHub",
+                "zh": "从 GitHub 下载"
+              },
+              "svgIconKey": "ExternalLink"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "CloudDownload",
+          "svgIconColor": "cyan",
+          "title": {
+            "en": "Add the subscription",
+            "ru": "Добавление подписки",
+            "zh": "添加订阅"
+          },
+          "description": {
+            "en": "Click the button below. Noctur opens and asks you to confirm the new profile.",
+            "ru": "Нажмите кнопку ниже. Откроется Noctur и попросит подтвердить новый профиль.",
+            "zh": "点击下方按钮，Noctur 会打开并请你确认新的订阅。"
+          },
+          "buttons": [
+            {
+              "type": "subscriptionLink",
+              "link": "noctur://install-config?url={{SUBSCRIPTION_LINK}}",
+              "text": {
+                "en": "Add subscription",
+                "ru": "Добавить подписку",
+                "zh": "添加订阅"
+              },
+              "svgIconKey": "Plus"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "Gear",
+          "svgIconColor": "cyan",
+          "title": {
+            "en": "If the subscription was not added",
+            "ru": "Если подписка не добавилась",
+            "zh": "如果订阅未添加成功"
+          },
+          "description": {
+            "en": "Copy the link. In Noctur, open Profiles, paste the link into the field at the top and click Import.",
+            "ru": "Скопируйте ссылку. В Noctur откройте «Профили», вставьте ссылку в поле вверху и нажмите «Импорт».",
+            "zh": "复制链接，在 Noctur 中打开“订阅”页面，将链接粘贴到顶部的输入框，然后点击“导入”。"
+          },
+          "buttons": [
+            {
+              "type": "copyButton",
+              "link": "{{SUBSCRIPTION_LINK}}",
+              "text": {
+                "en": "Copy link",
+                "ru": "Скопировать ссылку",
+                "zh": "复制链接"
+              },
+              "svgIconKey": "Plus"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "Check",
+          "svgIconColor": "teal",
+          "title": {
+            "en": "Connect",
+            "ru": "Подключение",
+            "zh": "连接"
+          },
+          "description": {
+            "en": "On Home, click Connect. You can choose a server on the Proxy Groups page.",
+            "ru": "На главной нажмите «Подключить». Сервер можно выбрать на странице «Группы прокси».",
+            "zh": "在首页点击“连接”。可在“代理组”页面选择服务器。"
+          },
+          "buttons": []
+        }
+      ]
+    },
+    "linux": {
+      "name": "Noctur",
+      "svgIconKey": "Noctur",
+      "featured": false,
+      "blocks": [
+        {
+          "svgIconKey": "DownloadIcon",
+          "svgIconColor": "violet",
+          "title": {
+            "en": "Install the app",
+            "ru": "Установка приложения",
+            "zh": "安装应用"
+          },
+          "description": {
+            "en": "Download the .deb (Debian 11, Ubuntu 20.04 or later), .rpm (Fedora) or .pkg.tar.xz (Arch) file, x64. Install it with your package manager, for example: sudo apt install ./Noctur_*_amd64.deb",
+            "ru": "Скачайте файл .deb (Debian 11, Ubuntu 20.04 или новее), .rpm (Fedora) или .pkg.tar.xz (Arch), x64. Установите его менеджером пакетов, например: sudo apt install ./Noctur_*_amd64.deb",
+            "zh": "下载 .deb（Debian 11、Ubuntu 20.04 或更高版本）、.rpm（Fedora）或 .pkg.tar.xz（Arch）文件，x64。使用包管理器安装，例如：sudo apt install ./Noctur_*_amd64.deb"
+          },
+          "buttons": [
+            {
+              "type": "external",
+              "link": "https://github.com/derpcrawler/noctur/releases/latest",
+              "text": {
+                "en": "Download from GitHub",
+                "ru": "Скачать с GitHub",
+                "zh": "从 GitHub 下载"
+              },
+              "svgIconKey": "ExternalLink"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "CloudDownload",
+          "svgIconColor": "cyan",
+          "title": {
+            "en": "Add the subscription",
+            "ru": "Добавление подписки",
+            "zh": "添加订阅"
+          },
+          "description": {
+            "en": "Click the button below. Noctur opens and asks you to confirm the new profile.",
+            "ru": "Нажмите кнопку ниже. Откроется Noctur и попросит подтвердить новый профиль.",
+            "zh": "点击下方按钮，Noctur 会打开并请你确认新的订阅。"
+          },
+          "buttons": [
+            {
+              "type": "subscriptionLink",
+              "link": "noctur://install-config?url={{SUBSCRIPTION_LINK}}",
+              "text": {
+                "en": "Add subscription",
+                "ru": "Добавить подписку",
+                "zh": "添加订阅"
+              },
+              "svgIconKey": "Plus"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "Gear",
+          "svgIconColor": "cyan",
+          "title": {
+            "en": "If the subscription was not added",
+            "ru": "Если подписка не добавилась",
+            "zh": "如果订阅未添加成功"
+          },
+          "description": {
+            "en": "Copy the link. In Noctur, open Profiles, paste the link into the field at the top and click Import.",
+            "ru": "Скопируйте ссылку. В Noctur откройте «Профили», вставьте ссылку в поле вверху и нажмите «Импорт».",
+            "zh": "复制链接，在 Noctur 中打开“订阅”页面，将链接粘贴到顶部的输入框，然后点击“导入”。"
+          },
+          "buttons": [
+            {
+              "type": "copyButton",
+              "link": "{{SUBSCRIPTION_LINK}}",
+              "text": {
+                "en": "Copy link",
+                "ru": "Скопировать ссылку",
+                "zh": "复制链接"
+              },
+              "svgIconKey": "Plus"
+            }
+          ]
+        },
+        {
+          "svgIconKey": "Check",
+          "svgIconColor": "teal",
+          "title": {
+            "en": "Connect",
+            "ru": "Подключение",
+            "zh": "连接"
+          },
+          "description": {
+            "en": "On Home, click Connect. You can choose a server on the Proxy Groups page.",
+            "ru": "На главной нажмите «Подключить». Сервер можно выбрать на странице «Группы прокси».",
+            "zh": "在首页点击“连接”。可在“代理组”页面选择服务器。"
+          },
+          "buttons": []
+        }
+      ]
+    }
+  }
+}

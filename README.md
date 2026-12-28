@@ -26,6 +26,7 @@
 - TUN, DNS and sniffer settings
 - Profile editor with validation
 - Profile import from `noctur://`, `clash://` and `mihomo://` links
+- Works with [Remnawave](https://github.com/remnawave/panel) subscriptions and device limits ([add Noctur to your subscription page](./docs/remnawave/README.md))
 - Standalone mihomo core updates, independent of app updates
 - In-app updates on macOS and Windows
 - English, Russian, Chinese
