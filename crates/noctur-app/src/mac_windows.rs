@@ -8,11 +8,11 @@ use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send,
 use objc2_app_kit::{
     NSApplication, NSBackingStoreType, NSBox, NSBoxType, NSButton, NSColor, NSFont, NSFontAttributeName,
     NSFontWeightBold, NSFontWeightSemibold, NSForegroundColorAttributeName, NSGridCellPlacement, NSGridView,
-    NSImage, NSImageNameApplicationIcon, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSScrollerStyle, NSStackView, NSTextAlignment,
-    NSTextField, NSTextView, NSTitlePosition, NSUnderlineStyleAttributeName,
-    NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility,
-    NSWindowWillCloseNotification,
+    NSImage, NSImageNameApplicationIcon, NSImageScaling, NSImageView, NSLayoutAttribute,
+    NSLayoutConstraintOrientation, NSLineBreakMode, NSProgressIndicator, NSProgressIndicatorStyle,
+    NSScrollerStyle, NSStackView, NSTextAlignment, NSTextField, NSTextView, NSTitlePosition,
+    NSUnderlineStyleAttributeName, NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
+    NSWindowTitleVisibility, NSWindowWillCloseNotification,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSDictionary, NSEdgeInsets, NSNumber, NSPoint, NSRect, NSSize, NSString,
@@ -84,7 +84,7 @@ pub fn show_about(m: &Model) {
         facts.push((t.about_build, build.to_owned()));
     }
     let core = m.core_version.as_deref().unwrap_or("–").trim_start_matches('v');
-    facts.push((t.core_title, format!("mihomo {core}")));
+    facts.push((t.about_core, format!("mihomo {core}")));
     let facts = parts.facts(&facts);
     let check = parts.button(t.check_updates_item, WindowButton::CheckForUpdates);
     let links =
@@ -162,6 +162,8 @@ pub fn follow_update(m: &Model) {
 
 /// Puts new content in a window, whose upper edge and middle stay.
 fn put(window: &NSWindow, content: &NSView) {
+    // Text of several lines knows its height only once it has its width.
+    content.layoutSubtreeIfNeeded();
     let size = content.fittingSize();
     let old = window.frame();
     window.setContentView(Some(content));
@@ -229,6 +231,10 @@ impl Parts {
             icon.setSize(NSSize::new(size, size));
             view.setImage(Some(&icon));
         }
+        // The system loads the icon later and gives it as 32 points until then, so the place has a fixed size.
+        view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+        view.widthAnchor().constraintEqualToConstant(size).setActive(true);
+        view.heightAnchor().constraintEqualToConstant(size).setActive(true);
         view.into_super().into_super()
     }
 
@@ -265,6 +271,16 @@ impl Parts {
                 name.setAlignment(NSTextAlignment::Right);
                 let value = self.label(value, 11.0, Weight::Regular, true);
                 value.setAlignment(NSTextAlignment::Left);
+                // On one line: the grid makes text that may wrap narrower than it has to be. A value too long
+                // for the window is cut, a name never.
+                for (text, keeps) in [(&name, 1000.0), (&value, 999.0)] {
+                    text.setUsesSingleLineMode(true);
+                    text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+                    text.setContentCompressionResistancePriority_forOrientation(
+                        keeps,
+                        NSLayoutConstraintOrientation::Horizontal,
+                    );
+                }
                 NSArray::from_retained_slice(&[name, value].map(|text| text.into_super().into_super()))
             })
             .collect();

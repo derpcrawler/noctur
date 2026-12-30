@@ -628,6 +628,7 @@ texts! {
     about_client: "mihomo client", "Клиент mihomo", "mihomo 客户端";
     about_version: "Version", "Версия", "版本";
     about_build: "Build", "Сборка", "构建";
+    about_core: "Core", "Ядро", "内核";
     about_free: "Free software under GPL-3.0", "Свободная программа под лицензией GPL-3.0", "基于 GPL-3.0 许可的自由软件";
     about_licences: "Licences", "Лицензии", "许可证";
     settings_item: "Settings…", "Настройки…", "设置…";
