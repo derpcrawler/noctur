@@ -52,7 +52,7 @@ fn server((name, kind, delay): (&str, &str, u32)) -> Proxy {
 }
 
 fn member(server: Proxy) -> Member {
-    Member { proxy: server.into(), description: None, route_end: None }
+    Member { proxy: server.into(), description: None, route_end: None, balanced: None }
 }
 
 /// Home, connected.

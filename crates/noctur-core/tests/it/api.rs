@@ -51,6 +51,46 @@ async fn groups_come_with_their_members() {
     assert!(groups(&api, Mode::Direct, &config, &delays).await.unwrap().is_empty());
 }
 
+// Guards against no delay for a group whose route ends on a load-balance group: the core names no server in
+// use for it, and drops the group's own result on every reload.
+#[tokio::test]
+async fn a_load_balance_group_shows_the_delay_of_its_members() {
+    let fake = Fake::new();
+    let group = |now: Option<&str>, all: &[&str]| {
+        let kind = if now.is_some() { "Selector" } else { "LoadBalance" };
+        json!({"type": kind, "all": all, "now": now, "history": []})
+    };
+    let server =
+        |time: &str, delay: u32| json!({"type": "Vless", "history": [{"time": time, "delay": delay}]});
+    let mut proxies = json!({
+        "Social": group(Some("Main"), &["Main"]),
+        "Main": group(Some("Balanced"), &["Balanced", "Down", "Tested"]),
+        "Balanced": group(None, &["Fast", "NL", "Broken", "DIRECT", "Main", "Untested"]),
+        "Fast": group(Some("DE"), &["DE"]),
+        "Down": group(None, &["Broken"]),
+        "Tested": group(None, &["DE"]),
+        "DE": server("2026-01-01T10:00:00Z", 50),
+        "NL": server("2026-01-01T10:00:01Z", 90),
+        "Broken": server("2026-01-01T10:00:02Z", 0),
+        "Untested": {"type": "Vless", "history": []},
+        "DIRECT": {"type": "Direct", "history": [{"time": "2026-01-01T10:00:00Z", "delay": 1}]}
+    });
+    for (name, proxy) in proxies.as_object_mut().unwrap() {
+        proxy["name"] = json!(name);
+    }
+    proxies["Tested"]["history"] = json!([{"time": "2026-01-01T11:00:00Z", "delay": 33}]);
+    fake.answers(json!({"GET /proxies": {"body": {"proxies": proxies}}}));
+    let (_core, socket) = fake.start().await;
+    let api = CoreApi::new(&socket).unwrap();
+    let delays = DelayCache::open(&fake.path().join("delays.json"));
+    let config = parse_map("proxy-groups: [{name: Social}, {name: Main}]").unwrap();
+
+    let shown = groups(&api, Mode::Rule, &config, &delays).await.unwrap();
+    assert_eq!(shown[0].members[0].delay(), Some(70));
+    let main: Vec<_> = shown[1].members.iter().map(|m| m.delay()).collect();
+    assert_eq!(main, [Some(70), Some(0), Some(33)]);
+}
+
 // Guards against a choice or a test that does nothing for names with spaces, slashes or emoji, and against
 // the core's reason for a refusal getting lost.
 #[tokio::test]

@@ -4,12 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::client::{ApiError, CoreApi};
-use super::types::Proxy;
+use super::types::{DelayResult, Proxy};
 use crate::cache::{DelayCache, milliseconds};
 use crate::settings::core::Mode;
 use crate::yaml::{Map, Node};
 
 const GLOBAL: &str = "GLOBAL";
+const LOAD_BALANCE: &str = "LoadBalance";
 
 /// Above this many providers, one request for all of them is cheaper than one for each.
 const SINGLE_PROVIDER_REQUESTS: usize = 8;
@@ -34,25 +35,20 @@ pub struct Member {
     /// For a member that is a group: the server its route ends on. Such a group is often hidden, so this
     /// is the only place the server appears.
     pub route_end: Option<Arc<Proxy>>,
+    /// For a member whose route ends on a load-balance group, which has no single server: the average of
+    /// that group's members.
+    pub balanced: Option<DelayResult>,
 }
 
 impl Member {
     /// The delay to show: None without a result, 0 for a failed test.
     ///
-    /// A group has two results, its own and that of the server its route ends on, and the newer one
-    /// counts. The core drops all results when it reloads its config; the servers' come back from the
-    /// cache, a group's own does not until the group is tested by name again.
+    /// A group has two results, its own and that of the server or load-balance group its route ends on, and
+    /// the newer one counts. The core drops all results when it reloads its config; the servers' come back
+    /// from the cache, a group's own does not until the group is tested by name again.
     pub fn delay(&self) -> Option<u32> {
-        let last = |proxy: &Proxy| {
-            let result = proxy.history.last()?;
-            Some((milliseconds(&result.time).unwrap_or(0), result.delay))
-        };
-        let own = last(&self.proxy);
-        let end = self.route_end.as_deref().and_then(last);
-        match (own, end) {
-            (Some(own), Some(end)) if end.0 > own.0 => Some(end.1),
-            (own, end) => own.or(end).map(|(_, delay)| delay),
-        }
+        let end = self.balanced.as_ref().or_else(|| self.route_end.as_ref()?.history.last());
+        newer(self.proxy.history.last(), end).map(|result| result.delay)
     }
 
     /// True for the direct connection and for a group that ends on it. Its delay says nothing about a
@@ -115,12 +111,22 @@ fn with_members<'a>(
     descriptions: &HashMap<&str, Arc<str>>,
 ) -> Vec<Group> {
     let mut ends = HashMap::new();
+    let mut averages = HashMap::new();
     let mut member = |name: &String| {
         let proxy = find(name)?;
-        let end = || if proxy.is_group() { route_end(proxy, find).cloned() } else { None };
+        let (route_end, balanced) = ends.entry(proxy.name.as_str()).or_insert_with(|| {
+            let end = if proxy.is_group() { route_end(proxy, find) } else { None };
+            match end {
+                Some(end) if end.is_group() => {
+                    (None, averages.entry(end.name.as_str()).or_insert_with(|| average(end, find)).clone())
+                }
+                end => (end.cloned(), None),
+            }
+        });
         Some(Member {
             description: descriptions.get(proxy.name.as_str()).cloned(),
-            route_end: ends.entry(proxy.name.as_str()).or_insert_with(end).clone(),
+            route_end: route_end.clone(),
+            balanced: balanced.clone(),
             proxy: proxy.clone(),
         })
     };
@@ -169,20 +175,51 @@ async fn provider_proxies(
     found.filter(|proxy| missing.contains(proxy.name.as_str())).map(|p| (p.name.clone(), p)).collect()
 }
 
-/// Follows the selections from a group through nested groups to a server. None when a selection is not
-/// known or the groups select each other in a circle.
-fn route_end<'a>(group: &'a Proxy, find: impl Fn(&str) -> Option<&'a Arc<Proxy>>) -> Option<&'a Arc<Proxy>> {
-    let mut seen = HashSet::from([group.name.as_str()]);
-    let mut name = group.now.as_str();
-    loop {
-        let next = find(name)?;
-        if !next.is_group() {
-            return Some(next);
-        }
-        if !seen.insert(&next.name) {
+/// Follows the selections from a group through nested groups to a server, or to a load-balance group, which
+/// selects none. None when a selection is not known or the groups select each other in a circle.
+fn route_end<'a>(
+    group: &'a Arc<Proxy>,
+    find: impl Fn(&str) -> Option<&'a Arc<Proxy>>,
+) -> Option<&'a Arc<Proxy>> {
+    let mut seen = HashSet::new();
+    let mut at = group;
+    while at.is_group() && at.kind != LOAD_BALANCE {
+        if !seen.insert(at.name.as_str()) {
             return None;
         }
-        name = &next.now;
+        at = find(&at.now)?;
+    }
+    Some(at)
+}
+
+/// The delay of a load-balance group: a connection goes through any member that works, so it is their
+/// average, and 0 when all of them failed. The direct connection and members without a result do not count.
+fn average<'a>(
+    group: &'a Proxy,
+    find: impl Fn(&str) -> Option<&'a Arc<Proxy>> + Copy,
+) -> Option<DelayResult> {
+    let results: Vec<_> = group
+        .all
+        .iter()
+        .flatten()
+        .filter_map(|name| {
+            let member = find(name)?;
+            let end = route_end(member, find).filter(|end| end.kind != "Direct")?;
+            newer(member.history.last(), end.history.last())
+        })
+        .collect();
+    let newest = results.iter().copied().reduce(|a, b| newer(Some(a), Some(b)).unwrap_or(a))?;
+    let working: Vec<_> = results.iter().map(|result| u64::from(result.delay)).filter(|ms| *ms > 0).collect();
+    let delay = working.iter().sum::<u64>().checked_div(working.len() as u64).unwrap_or(0);
+    Some(DelayResult { time: newest.time.clone(), delay: delay as u32 })
+}
+
+/// The newer of two results, the first when they are of the same time.
+fn newer<'a>(a: Option<&'a DelayResult>, b: Option<&'a DelayResult>) -> Option<&'a DelayResult> {
+    let at = |result: &DelayResult| milliseconds(&result.time).unwrap_or(0);
+    match (a, b) {
+        (Some(a), Some(b)) if at(b) > at(a) => Some(b),
+        (a, b) => a.or(b),
     }
 }
 
@@ -240,7 +277,7 @@ mod tests {
             let mut proxy = group("G", "S");
             proxy.history =
                 own.map(|(time, delay)| DelayResult { time: time.into(), delay }).into_iter().collect();
-            Member { proxy: proxy.into(), description: None, route_end: end.map(Arc::new) }
+            Member { proxy: proxy.into(), description: None, route_end: end.map(Arc::new), balanced: None }
         };
         let end = |time: &str| Some(server("S", "Vless", time, 52));
         assert_eq!(member(None, end(ten)).delay(), Some(52));
