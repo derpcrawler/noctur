@@ -1,3 +1,24 @@
+## 1.6.1
+
+### New
+
+- Check for Updates in the menu bar and tray.
+- macOS: native About and update windows.
+- macOS: option to show the Dock icon only while the window is open.
+
+### Improved
+
+- Core Settings and Allow LAN are now in Advanced.
+- Dark theme is easier to read.
+- Cleaner Rules and Logs pages.
+
+### Fixed
+
+- Crash on proxy groups with hundreds of servers.
+- Missing latency for load-balance groups.
+- macOS: window hiding behind other apps after a Dock click.
+- Chinese translation fixes.
+
 ## 1.6.0
 
 ### New
