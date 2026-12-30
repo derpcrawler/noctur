@@ -508,6 +508,8 @@ pub(super) fn typed<'a>(m: &Model, which: Typed, text: &'a str, unit: &'a str, w
 fn advanced(m: &Model) -> Vec<Row<'_>> {
     let t = m.t;
     let mut rows = vec![
+        line(m, t.core_settings, None, button(m, t.open, false, false, Action::Go(Page::Core))),
+        super::core::allow_lan(m),
         line_to(m, t.take_dns, Page::Dns, flag(m, "controlDns")),
         line_to(m, t.take_sniffer, Page::Sniffer, flag(m, "controlSniff")),
         line(m, t.work_folders, Some(t.work_folders_help), flag(m, "diffWorkDir")),
@@ -603,7 +605,6 @@ fn about(m: &Model) -> Vec<Row<'_>> {
             button(m, t.check_update, m.checking_update, false, Action::CheckForUpdate),
         ),
         line(m, t.quit_app, None, button(m, t.quit_app, false, true, Action::AskToQuit)),
-        line(m, t.core_settings, None, button(m, t.open, false, false, Action::Go(crate::model::Page::Core))),
         line(m, t.core_version, None, value(m, core)),
         line(m, t.app_version, None, value(m, app_version(m))),
         line(m, t.attributions, None, button(m, t.open, false, false, Action::Go(Page::Attributions))),

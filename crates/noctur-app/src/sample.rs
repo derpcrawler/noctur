@@ -357,16 +357,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
             m.core.0.set("external-ui", "ui");
             m.core_fields.controller = "127.0.0.1:9090".into();
             m.core_fields.secret = "s3cret".into();
-            m.core_fields.ports = ["0".into(), "0".into(), "0".into(), "0".into(), "7897".into()];
-            m.cores.ports = noctur_core::config::ports::PORT_KEYS
-                .iter()
-                .map(|key| noctur_core::config::ports::Port {
-                    key,
-                    value: if *key == "mixed-port" { 7897 } else { 0 },
-                    in_profile: None,
-                    from_profile: false,
-                })
-                .collect();
+            mixed_port(&mut m, "7897");
         }
         "update" | "update-notes" | "update-downloading" => {
             m.update = Some(crate::model::UpdateLine {
@@ -383,6 +374,10 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
             });
         }
         "settings" => {}
+        "settings-lan" | "settings-lan-typed" => {
+            m.core.0.set("allow-lan", true);
+            mixed_port(&mut m, if name == "settings-lan" { "7897" } else { "9977" });
+        }
         "settings-shortcuts" => {
             m.app.0.set("showWindowShortcut", "Command+Shift+N");
             m.recording = Some(("triggerTunShortcut", "Ctrl+Alt+T".into()));
@@ -771,4 +766,18 @@ impl Model {
         self.t = lang::texts(Some(language), None);
         self
     }
+}
+
+/// The core on mixed port 7897, with `typed` in the port's field.
+fn mixed_port(m: &mut Model, typed: &str) {
+    m.core_fields.ports = ["0".into(), "0".into(), "0".into(), "0".into(), typed.into()];
+    m.cores.ports = noctur_core::config::ports::PORT_KEYS
+        .iter()
+        .map(|key| noctur_core::config::ports::Port {
+            key,
+            value: if *key == "mixed-port" { 7897 } else { 0 },
+            in_profile: None,
+            from_profile: false,
+        })
+        .collect();
 }

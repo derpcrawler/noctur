@@ -2401,6 +2401,7 @@ impl App {
         self.model.fields.bypass = app.network_detection_bypass().join(", ");
         self.model.section = 0;
         self.model.settings_end = None;
+        self.read_ports(&library);
         let login = library.clone();
         Task::batch([
             Task::future(async move { Message::LoginItem(login.starts_at_login().await) }),

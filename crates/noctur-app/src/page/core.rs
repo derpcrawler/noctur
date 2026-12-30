@@ -14,6 +14,8 @@ use crate::ui::icon::{Icon, icon};
 use crate::ui::text::label;
 
 const SIDE: f32 = 22.0;
+/// Where the mixed port stands in `PORT_KEYS`.
+const MIXED: usize = 4;
 const LEVELS: [&str; 5] = ["silent", "error", "warning", "info", "debug"];
 const FINDING: [&str; 3] = ["strict", "off", "always"];
 const FINGERPRINTS: [&str; 10] =
@@ -221,53 +223,23 @@ fn ports(m: &Model) -> Vec<Row<'_>> {
     let names = [t.http_port, t.socks_port, t.redir_port, "", t.mixed_port];
     // The order of 1.5: mixed, SOCKS, HTTP, redir. TProxy is Linux's.
     let mut rows = Vec::new();
-    for at in [4, 1, 0, 2] {
+    for at in [MIXED, 1, 0, 2] {
         let port = m.cores.ports.iter().find(|port| port.key == PORT_KEYS[at]);
-        let typed_text = &m.core_fields.ports[at];
         let mut name = row![label(names[at]).medium().size(13.0, 19.5).color(m.look.fg)]
             .spacing(8)
             .align_y(Alignment::Center);
         if port.is_some_and(|port| port.from_profile) {
             name = name.push(label(t.from_profile).size(12.0, 16.0).color(m.look.fg3));
         }
-        let mut extras: Vec<iced::Element<'_, Action>> = Vec::new();
-        if let Some(port) = port {
-            if !port.from_profile
-                && let Some(in_profile) = port.in_profile
-            {
-                let words = fill(t.profile_port, &[&in_profile.to_string()]);
-                let reset = iced::widget::tooltip(
-                    super::plain_icon_button(
-                        m,
-                        Icon::Refresh,
-                        false,
-                        Some(core_action(CoreChange::ResetPort(at))),
-                    ),
-                    super::settings::tip(m, words),
-                    iced::widget::tooltip::Position::Top,
-                );
-                extras.push(reset.into());
-            }
-            if typed_text.parse::<u16>().ok() != Some(port.value) {
-                extras.push(button(m, t.confirm, false, false, core_action(CoreChange::ConfirmPort(at))));
-            }
-        }
-        let control = before(extras, typed(m, Typed::Port(at), typed_text, "", 96.0));
-        let view = row![name, iced::widget::Space::new().width(Length::Fill), control]
+        let view = row![name, iced::widget::Space::new().width(Length::Fill), port_field(m, at)]
             .spacing(12)
             .align_y(Alignment::Center)
             .padding([0, 14])
             .height(48);
         rows.push(Row { view: view.into(), height: 49.0 });
     }
-    let lan = m.core.0.bool("allow-lan").unwrap_or(false);
-    rows.push(line(
-        m,
-        t.allow_lan,
-        None,
-        toggle(m, lan, |on| core_action(CoreChange::Set(&["allow-lan"], Value::Bool(on)))),
-    ));
-    if lan {
+    rows.push(line(m, t.allow_lan, None, lan_switch(m)));
+    if lan_allowed(m) {
         let fields = &m.core_fields;
         rows.push(line(m, t.lan_allowed, None, typed(m, Typed::LanAllowed, &fields.lan_allowed, "", 320.0)));
         rows.push(line(m, t.lan_denied, None, typed(m, Typed::LanDenied, &fields.lan_denied, "", 320.0)));
@@ -286,6 +258,50 @@ fn ports(m: &Model) -> Vec<Row<'_>> {
         typed(m, Typed::SkipAuthentication, &fields.skip_authentication, "", 320.0),
     ));
     rows
+}
+
+fn lan_allowed(m: &Model) -> bool {
+    m.core.0.bool("allow-lan").unwrap_or(false)
+}
+
+/// The switch that opens the proxy ports to the network.
+fn lan_switch(m: &Model) -> View<'_> {
+    toggle(m, lan_allowed(m), |on| core_action(CoreChange::Set(&["allow-lan"], Value::Bool(on))))
+}
+
+/// The same switch for Settings, Advanced, with the mixed port before it while it is on.
+pub(super) fn allow_lan(m: &Model) -> Row<'_> {
+    let port = lan_allowed(m).then(|| port_field(m, MIXED));
+    line(m, m.t.allow_lan, None, before(port.into_iter().collect(), lan_switch(m)))
+}
+
+/// The field of the port at `at` in `PORT_KEYS`, with Confirm while it differs from the port in use, and the
+/// way back to the profile's port.
+fn port_field(m: &Model, at: usize) -> View<'_> {
+    let typed_text = &m.core_fields.ports[at];
+    let mut extras: Vec<iced::Element<'_, Action>> = Vec::new();
+    if let Some(port) = m.cores.ports.iter().find(|port| port.key == PORT_KEYS[at]) {
+        if !port.from_profile
+            && let Some(in_profile) = port.in_profile
+        {
+            let words = fill(m.t.profile_port, &[&in_profile.to_string()]);
+            let reset = iced::widget::tooltip(
+                super::plain_icon_button(
+                    m,
+                    Icon::Refresh,
+                    false,
+                    Some(core_action(CoreChange::ResetPort(at))),
+                ),
+                super::settings::tip(m, words),
+                iced::widget::tooltip::Position::Top,
+            );
+            extras.push(reset.into());
+        }
+        if typed_text.parse::<u16>().ok() != Some(port.value) {
+            extras.push(button(m, m.t.confirm, false, false, core_action(CoreChange::ConfirmPort(at))));
+        }
+    }
+    before(extras, typed(m, Typed::Port(at), typed_text, "", 96.0))
 }
 
 /// Switches of the app's settings that the core reads from its environment when it starts.
