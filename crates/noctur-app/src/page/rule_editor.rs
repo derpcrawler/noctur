@@ -229,12 +229,7 @@ fn form<'a>(m: &'a Model, editor: &'a RuleEditor) -> View<'a> {
         );
         form = form.push(space().height(4)).push(caption(m, t.rule_payload)).push(field);
         if bad {
-            form = form.push(
-                label(format!("{}. {}: {}", t.invalid_payload, t.expected_format, kind.example))
-                    .size(11.0, 15.0)
-                    .color(look.bad)
-                    .wrapped(),
-            );
+            form = form.push(label(t.payload_error(kind.example)).size(11.0, 15.0).color(look.bad).wrapped());
         }
     }
     form = form.push(space().height(4)).push(caption(m, t.rule_proxy)).push(chooser(m, editor, Pick::Target));

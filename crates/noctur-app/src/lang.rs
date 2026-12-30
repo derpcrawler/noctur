@@ -50,17 +50,17 @@ texts! {
     timeout: "Timeout", "Тайм-аут", "超时";
     search: "Search", "Поиск", "搜索";
     no_matches: "No Matches", "Ничего не найдено", "无匹配项";
-    picks_itself: "This group picks its server itself.", "Эта группа выбирает сервер сама.", "此组会自行选择服务器。";
+    picks_itself: "This group picks its server itself.", "Эта группа выбирает сервер сама.", "此代理组会自动选择节点。";
     test_all: "Test All", "Проверить все", "全部测速";
 
     // The plan.
     update: "Update", "Обновить", "更新";
     updated: "Updated {}", "Обновлено {}", "{}更新";
     every: "every {}", "каждые {}", "每 {}";
-    days_short: "d", "д", "天";
-    hours_short: "h", "ч", "时";
-    minutes_short: "m", "м", "分";
-    support: "Support", "Поддержка", "支持";
+    days_short: "d", "д", " 天";
+    hours_short: "h", "ч", " 小时";
+    minutes_short: "m", "м", " 分钟";
+    support: "Support", "Поддержка", "技术支持";
     traffic_left: "Traffic Left", "Осталось трафика", "剩余流量";
     plan: "Plan", "Тариф", "套餐";
     used: "{} of {} used", "Использовано {} из {}", "已用 {} / {}";
@@ -92,9 +92,9 @@ texts! {
     import_local: "Import Local Config", "Импорт локальной конфигурации", "导入本地配置";
     select_file: "Select File", "Выбрать файл", "选择文件";
     create_empty: "Create Empty", "Создать пустой", "创建空配置";
-    file_selected: "File selected: {}", "Файл выбран: {}", "文件已选择: {}";
+    file_selected: "File selected: {}", "Файл выбран: {}", "已选择文件：{}";
     blank_profile: "Blank Profile", "Пустой профиль", "空白配置";
-    link_placeholder: "Enter subscription URL...", "Введите ссылку на подписку...", "输入订阅链接...";
+    link_placeholder: "Enter subscription URL...", "Введите ссылку на подписку...", "输入订阅链接…";
     paste_link: "Paste From Clipboard", "Вставить из буфера обмена", "从剪贴板粘贴";
     invalid_link: "Invalid URL", "Некорректный URL", "无效的链接";
     advanced: "Advanced Settings", "Дополнительные настройки", "高级设置";
@@ -165,19 +165,19 @@ texts! {
     fps: "Background Frame Rate", "Частота кадров фона", "背景帧率";
     fps_custom: "Custom", "Своя", "自定义";
     fps_unit: "fps", "к/с", "帧/秒";
-    addresses_home: "IP Addresses on Home", "IP-адреса на главной", "主页显示 IP 地址";
+    addresses_home: "IP Addresses on Home", "IP-адреса на главной", "首页显示 IP 地址";
     addresses_help: "Your IP is looked up directly, outside the proxy, at ipwho.is, api4.ipify.org and api6.ipify.org, and at ipinfo.io when ipwho.is does not answer. Proxy IP is looked up through your main proxy group at api-ipv4.ip.sb and api-ipv6.ip.sb. These services see the address each request comes from. Results are kept for 10 minutes.", "Ваш IP запрашивается напрямую, мимо прокси, у ipwho.is, api4.ipify.org и api6.ipify.org, а если ipwho.is не отвечает, у ipinfo.io. IP прокси запрашивается через основную группу прокси у api-ipv4.ip.sb и api-ipv6.ip.sb. Эти сервисы видят адрес, с которого пришёл запрос. Результат хранится 10 минут.", "你的 IP 直接（不经过代理）向 ipwho.is、api4.ipify.org 和 api6.ipify.org 查询，ipwho.is 无响应时改向 ipinfo.io 查询。代理 IP 通过主代理组向 api-ipv4.ip.sb 和 api-ipv6.ip.sb 查询。这些服务能看到每个请求的来源地址。结果保留 10 分钟。";
-    traffic_home: "Traffic on Home", "Трафик на главной", "主页显示流量";
-    home_layout: "Home", "Главная", "主页";
+    traffic_home: "Traffic on Home", "Трафик на главной", "首页显示流量";
+    home_layout: "Home", "Главная", "首页";
     layout_full: "Full", "Полная", "完整";
     layout_minimal: "Minimalistic", "Минимальная", "简洁";
     // The first start.
     welcome: "Welcome to Noctur", "Добро пожаловать в Noctur", "欢迎使用 Noctur";
-    welcome_text: "Choose your home page. You can change it later in Settings.", "Выберите вид главной страницы. Его можно изменить в настройках.", "选择主页样式，之后可在设置中更改。";
+    welcome_text: "Choose your home page. You can change it later in Settings.", "Выберите вид главной страницы. Его можно изменить в настройках.", "选择首页样式，之后可在设置中更改。";
     welcome_full: "Traffic, IP addresses and proxy groups", "Трафик, IP-адреса и группы прокси", "流量、IP 地址和代理组";
     welcome_minimal: "Just the connection", "Только подключение", "仅显示连接";
     welcome_continue: "Continue", "Продолжить", "继续";
-    home_groups: "Proxy Groups on Home", "Группы прокси на главной", "主页代理组";
+    home_groups: "Proxy Groups on Home", "Группы прокси на главной", "首页代理组";
     groups_list: "List", "Список", "列表";
     groups_tiles: "Tiles", "Плитки", "卡片";
     top_apps: "Top Apps", "Приложения", "流量最多的应用";
@@ -185,7 +185,7 @@ texts! {
     no_connections_yet: "No Connections Yet", "Пока нет соединений", "暂无连接";
     nav_icons: "Sidebar Icons", "Значки в боковой панели", "侧边栏图标";
     liquid_glass: "Liquid Glass", "Жидкое стекло", "液态玻璃";
-    liquid_glass_help: "Glass that bends the moving background. Turn it off on slower computers for a lighter frosted look. Plain always uses the frosted look.", "Стекло, которое преломляет движущийся фон. На слабых компьютерах его можно выключить: останется более лёгкое матовое стекло. С вариантом «Без фона» стекло всегда матовое.", "玻璃会折射流动的背景。在较慢的电脑上可以关闭，改用更轻的磨砂效果。选择“纯色”时始终使用磨砂效果。";
+    liquid_glass_help: "Glass that bends the moving background. Turn it off on slower computers for a lighter frosted look. Plain always uses the frosted look.", "Стекло, которое преломляет движущийся фон. На слабых компьютерах его можно выключить: останется более лёгкое матовое стекло. С вариантом «Без фона» стекло всегда матовое.", "玻璃会折射流动的背景。在性能较弱的电脑上可以关闭，改用更轻量的磨砂效果。选择“纯色”时始终使用磨砂效果。";
     show_tray: "Show Tray Icon", "Показать иконку в трее", "显示托盘图标";
     tray_servers: "Show Node Info in Tray Menu", "Показать информацию об узле в меню трея", "托盘菜单显示节点信息";
     show_dock: "Show Dock Icon", "Показать иконку в Dock", "显示 Dock 图标";
@@ -199,7 +199,7 @@ texts! {
     stop_core: "Stop Core on Disconnect", "Останавливать ядро при потере сети", "断网时停止内核";
     stop_core_help: "When enabled, app will automatically stop core when network is disconnected and restart when network is restored", "Если включено, приложение автоматически остановит ядро при потере сети и запустит его снова после восстановления", "开启后，应用会在检测到网络断开时自动停止内核，并在网络恢复后自动重启内核";
     detect_interval: "Disconnect Detect Interval", "Интервал проверки соединения", "断网检测间隔";
-    detect_bypass: "Bypass Detect Interfaces", "Исключить интерфейсы из проверки", "绕过检测的接口";
+    detect_bypass: "Bypass Detect Interfaces", "Исключить интерфейсы из проверки", "排除检测的接口";
     seconds: "s", "с", "秒";
     check_update: "Check for Updates", "Проверить обновления", "检查更新";
     quit_app: "Quit Application", "Выйти из приложения", "退出应用";
@@ -222,7 +222,7 @@ texts! {
     attr_lucide: "Icons", "Значки", "图标";
     attr_onest: "The interface font", "Шрифт интерфейса", "界面字体";
     attr_mono: "The font for addresses and code", "Шрифт для адресов и кода", "地址与代码字体";
-    attr_twemoji: "Flags in server names", "Флаги в названиях серверов", "服务器名称中的旗帜";
+    attr_twemoji: "Flags in server names", "Флаги в названиях серверов", "节点名称中的旗帜图标";
     update_available: "A new version of Noctur is available: {}", "Доступна новая версия Noctur: {}", "Noctur 有新版本：{}";
     up_to_date: "Noctur is up to date ({})", "У вас последняя версия Noctur ({})", "Noctur 已是最新版本（{}）";
     update_check_failed: "Couldn't check for updates. Try again later.", "Не удалось проверить обновления. Попробуйте позже.", "无法检查更新，请稍后再试。";
@@ -259,10 +259,10 @@ texts! {
     core_note_windows: "Downloads come from MetaCubeX on GitHub and are checked against the SHA-256 GitHub publishes.", "Ядро скачивается с GitHub MetaCubeX и проверяется по SHA-256, который публикует GitHub.", "内核从 GitHub 上的 MetaCubeX 下载，并按 GitHub 公布的 SHA-256 校验。";
     core_in_use: "Core in Use", "Используемое ядро", "当前内核";
     built_in: "Built-in", "Встроенное", "内置";
-    use_built_in: "Use Built-in", "Вернуть встроенное", "使用内置";
+    use_built_in: "Use Built-in", "Вернуть встроенное", "使用内置内核";
     newest_core: "Newest mihomo Release", "Новейшая версия mihomo", "最新 mihomo 版本";
     github_unreachable: "Could not reach GitHub", "Не удалось связаться с GitHub", "无法连接 GitHub";
-    same_as_built_in: "{}, same as built-in", "{}, совпадает со встроенным", "{}，与内置相同";
+    same_as_built_in: "{}, same as built-in", "{}, совпадает со встроенным", "{}，与内置版本相同";
     download: "Download", "Скачать", "下载";
     use_core: "Use", "Использовать", "使用";
     remove: "Remove", "Удалить", "删除";
@@ -275,7 +275,7 @@ texts! {
     core_not_found: "No mihomo or clash core found in the system, please install and try again", "В системе не найдено ядро mihomo или clash. Установите его и попробуйте снова", "未在系统中找到 mihomo 或 clash 内核，请安装后重试";
     rights: "Authorization Status", "Статус авторизации", "授权状态";
     rights_checking: "Checking", "Проверка", "检查中";
-    rights_of_system_core: "Only for Noctur’s own cores", "Только для ядер Noctur", "仅限 Noctur 自带内核";
+    rights_of_system_core: "Only for Noctur’s own cores", "Только для ядер Noctur", "仅限 Noctur 管理的内核";
     rights_given: "Authorized", "Авторизовано", "已授权";
     rights_missing: "Unauthorized", "Не авторизовано", "未授权";
     other_cores: "Other Cores", "Другие ядра", "其他内核";
@@ -311,22 +311,22 @@ texts! {
     find_auto: "Auto", "Авто", "自动";
     find_off: "Off", "Выкл.", "关闭";
     find_always: "On", "Вкл.", "开启";
-    store_selected: "Store Selected Node", "Сохранять выбранный узел", "存储选择节点";
+    store_selected: "Store Selected Node", "Сохранять выбранный узел", "存储已选节点";
     store_fake_ip: "Store Fake IP", "Сохранять Fake IP", "存储 FakeIP";
     unified_delay: "Use RTT Delay Test", "Использовать RTT-тест задержки", "使用 RTT 延迟测试";
     unified_delay_help: "When enabled, unified delay tests are used to measure node latency, reducing the impact of handshake time differences", "При включении для измерения задержки узлов используется единый RTT-тест, что снижает влияние времени рукопожатия", "开启后会使用统一延迟测试来获取节点延迟，以消除不同节点握手时间的影响";
     tcp_concurrent: "TCP Concurrency", "TCP-параллелизм", "TCP 并发";
-    tcp_concurrent_help: "Perform TCP concurrent connections for multiple IPs resolved by DNS, using the one with the shortest handshake time", "Выполнять параллельные TCP-подключения к нескольким IP-адресам, полученным через DNS, и использовать соединение с самым быстрым рукопожатием", "对 dns 解析出的多个 IP 地址进行 TCP 并发连接，使用握手时间最短的连接";
+    tcp_concurrent_help: "Perform TCP concurrent connections for multiple IPs resolved by DNS, using the one with the shortest handshake time", "Выполнять параллельные TCP-подключения к нескольким IP-адресам, полученным через DNS, и использовать соединение с самым быстрым рукопожатием", "对 DNS 解析出的多个 IP 地址进行 TCP 并发连接，使用握手时间最短的连接";
     no_keep_alive: "Disable TCP Keep Alive", "Отключить TCP Keep-Alive", "禁用 TCP Keep Alive";
     keep_alive_interval: "TCP Keep Alive Interval", "Интервал TCP Keep-Alive", "TCP Keep Alive 间隔";
-    keep_alive_idle: "TCP Keep Alive Idle", "Простой TCP Keep-Alive", "TCP Keep Alive 空闲";
+    keep_alive_idle: "TCP Keep Alive Idle", "Простой TCP Keep-Alive", "TCP Keep Alive 空闲时间";
     fingerprint: "uTLS Fingerprint", "Отпечаток uTLS", "uTLS 指纹";
     fingerprint_off: "Disabled", "Отключено", "禁用";
     fingerprint_random: "Random", "Случайно", "随机";
     outbound_interface: "Outbound Interface", "Исходящий интерфейс", "指定出站接口";
 
     // Connections.
-    processes: "Processes:", "Процессов:", "进程:";
+    processes: "Processes:", "Процессов:", "进程：";
     back: "Back", "Назад", "返回";
     conn_active: "Active", "Активные", "活动中";
     conn_closed: "Closed", "Закрытые", "已关闭";
@@ -336,7 +336,7 @@ texts! {
     by_download_speed: "Download Speed", "Скорость скачивания", "下载速度";
     by_upload_speed: "Upload Speed", "Скорость отдачи", "上传速度";
     by_time: "Time", "Время", "时间";
-    by_process: "Process Name", "Имя процесса", "进程名称";
+    by_process: "Process Name", "Имя процесса", "进程名";
     table_columns: "Columns", "Колонки", "列";
     to_table: "Switch to Table View", "Переключить на табличный вид", "切换到表格视图";
     to_list: "Switch to List View", "Переключить на список", "切换到列表视图";
@@ -368,7 +368,7 @@ texts! {
     clear_filter: "Clear Filter", "Сбросить фильтр", "清除筛选";
     show_closed: "Show Closed", "Показать закрытые", "查看已关闭";
     // A connection's details and the table's columns.
-    detail_active: "Active", "Активно", "活跃";
+    detail_active: "Active", "Активно", "活动中";
     detail_closed: "Closed", "Закрыто", "已关闭";
     section_traffic: "Traffic", "Трафик", "流量";
     section_routing: "Routing", "Маршрутизация", "路由";
@@ -385,22 +385,22 @@ texts! {
     connection_type: "Connection Type", "Тип подключения", "连接类型";
     host: "Host", "Хост", "主机";
     sniff_host: "Sniffed Host", "Обнаруженный хост", "嗅探主机";
-    destination_ip: "Destination IP", "IP назначения", "目标IP";
-    destination_geoip: "Destination GeoIP", "GeoIP назначения", "目标GeoIP";
-    destination_asn: "Destination ASN", "ASN назначения", "目标ASN";
-    source_ip: "Source IP", "IP источника", "来源IP";
-    source_geoip: "Source GeoIP", "GeoIP источника", "来源GeoIP";
-    source_asn: "Source ASN", "ASN источника", "来源ASN";
+    destination_ip: "Destination IP", "IP назначения", "目标 IP";
+    destination_geoip: "Destination GeoIP", "GeoIP назначения", "目标 GeoIP";
+    destination_asn: "Destination ASN", "ASN назначения", "目标 ASN";
+    source_ip: "Source IP", "IP источника", "来源 IP";
+    source_geoip: "Source GeoIP", "GeoIP источника", "来源 GeoIP";
+    source_asn: "Source ASN", "ASN источника", "来源 ASN";
     source_port: "Source Port", "Порт источника", "来源端口";
     destination_port: "Destination Port", "Порт назначения", "目标端口";
     remote_destination: "Remote Destination", "Удалённое назначение", "远程目标";
     process_name: "Process Name", "Имя процесса", "进程名";
     process_path: "Process Path", "Путь к процессу", "进程路径";
-    inbound_ip: "Inbound IP", "Входящий IP", "入站IP";
+    inbound_ip: "Inbound IP", "Входящий IP", "入站 IP";
     inbound_port: "Inbound Port", "Входящий порт", "入站端口";
     inbound_name: "Inbound Name", "Имя входящего подключения", "入站名称";
     inbound_user: "Inbound User", "Пользователь входящего подключения", "入站用户";
-    dns_mode: "DNS Mode", "Режим DNS", "DNS模式";
+    dns_mode: "DNS Mode", "Режим DNS", "DNS 模式";
     special_proxy: "Special Proxy", "Особый прокси", "特殊代理";
     special_rule: "Special Rule", "Особое правило", "特殊规则";
     column_status: "Status", "Статус", "状态";
@@ -436,7 +436,7 @@ texts! {
     asn_database: "ASN Database", "База данных ASN", "ASN 数据库";
     geo_mode: "GeoIP Data Mode", "Режим данных GeoIP", "GeoIP 数据模式";
     geo_auto_update: "Auto Update Geo Database", "Автоматическое обновление Geo-баз данных", "自动更新 Geo 数据库";
-    geo_interval: "Update Interval (Hours)", "Интервал обновления (часы)", "更新间隔(小时)";
+    geo_interval: "Update Interval (Hours)", "Интервал обновления (часы)", "更新间隔（小时）";
     geo_updated: "Geo Database Updated Successfully", "Geo-базы успешно обновлены", "Geo 数据库更新成功";
     proxy_provider: "Proxy Provider", "Провайдер прокси", "代理集合";
     rule_provider: "Rule Provider", "Провайдер правил", "规则集合";
@@ -444,12 +444,12 @@ texts! {
     update_all_providers: "Update All", "Обновить все", "更新全部";
     provider_failed: "{} update failed", "Не удалось обновить {}", "{} 更新失败";
     long_term: "Long-term Valid", "Действует бессрочно", "长期有效";
-    loading: "Loading...", "Загрузка...", "加载中...";
+    loading: "Loading...", "Загрузка...", "加载中…";
     file_unreadable: "Could not read this file", "Не удалось прочитать файл", "无法读取此文件";
     // System Proxy, TUN, DNS and Sniffer.
     edit_list: "Edit", "Редактировать", "编辑";
     proxy_host: "Proxy Host", "Хост прокси", "代理主机";
-    proxy_host_hint: "Default 127.0.0.1, do not modify unless necessary", "По умолчанию: 127.0.0.1. Не меняйте без необходимости", "默认 127.0.0.1 若无特殊需求请勿修改";
+    proxy_host_hint: "Default 127.0.0.1, do not modify unless necessary", "По умолчанию: 127.0.0.1. Не меняйте без необходимости", "默认 127.0.0.1，若无特殊需求请勿修改";
     proxy_mode: "Proxy Mode", "Режим прокси", "代理模式";
     manual: "Manual", "Вручную", "手动";
     pac: "PAC", "PAC", "PAC";
@@ -471,9 +471,9 @@ texts! {
     auto_route: "Auto Set Route Rules", "Автонастройка маршрутов", "自动设置路由规则";
     auto_exit: "Auto Select Traffic Exit", "Автовыбор исходящего интерфейса", "自动选择流量出口";
     icmp: "ICMP Forwarding", "Пересылка ICMP", "ICMP 转发";
-    dns_hijack: "DNS Hijack, separate multiple values with commas", "Перехват DNS (несколько значений через запятую)", "DNS 劫持，使用逗号分割多个值";
+    dns_hijack: "DNS Hijack, separate multiple values with commas", "Перехват DNS (несколько значений через запятую)", "DNS 劫持，用逗号分隔多个值";
     exclude_networks: "Exclude Custom Networks", "Исключить пользовательские сети", "排除自定义网段";
-    example_network: "e.g.: 172.20.0.0/16", "напр.: 172.20.0.0/16", "例: 172.20.0.0/16";
+    example_network: "e.g.: 172.20.0.0/16", "напр.: 172.20.0.0/16", "例：172.20.0.0/16";
     dns_title: "DNS", "DNS", "DNS 设置";
     domain_mapping: "Domain Mapping Mode", "Режим сопоставления доменов", "域名映射模式";
     fake_ip: "Fake IP", "Fake IP", "虚假 IP";
@@ -505,7 +505,7 @@ texts! {
     http_ports: "HTTP Port Sniffing", "Определение HTTP-портов", "HTTP 端口嗅探";
     tls_ports: "TLS Port Sniffing", "Определение TLS-портов", "TLS 端口嗅探";
     quic_ports: "QUIC Port Sniffing", "Определение QUIC-портов", "QUIC 端口嗅探";
-    ports_hint: "Port number, separate multiple values with commas", "Номер порта, несколько через запятую", "端口号，使用逗号分割多个值";
+    ports_hint: "Port number, separate multiple values with commas", "Номер порта, несколько через запятую", "端口号，用逗号分隔多个值";
     skip_domains: "Skip Domain Sniffing", "Исключения по доменам", "跳过域名嗅探";
     force_domains: "Force Domain Sniffing", "Принудительное определение доменов", "强制域名嗅探";
     skip_destinations: "Skip Destination Address Sniffing", "Исключения по адресу назначения", "跳过目标地址嗅探";
@@ -518,36 +518,36 @@ texts! {
     edit_rules: "Edit Rules", "Редактировать правила", "编辑规则";
     edit_subscription: "Edit Subscription", "Редактировать подписку", "编辑订阅";
     show_changes: "Show Changes", "Показать изменения", "显示修改";
-    discard_title: "Discard changes?", "Отбросить изменения?", "确认取消";
-    unsaved_changes: "You have unsaved changes. Are you sure you want to discard them?", "Есть несохранённые изменения. Отбросить их?", "您有未保存的修改，确定要取消吗？";
+    discard_title: "Discard changes?", "Отбросить изменения?", "放弃修改？";
+    unsaved_changes: "You have unsaved changes. Are you sure you want to discard them?", "Есть несохранённые изменения. Отбросить их?", "你有未保存的修改，确定要放弃吗？";
     discard_changes: "Discard Changes", "Отбросить", "放弃修改";
     keep_editing: "Keep Editing", "Продолжить", "继续编辑";
-    edit_bypass: "Edit Bypass List (YAML)", "Редактировать список исключений (YAML)", "编辑绕过列表 (YAML)";
+    edit_bypass: "Edit Bypass List (YAML)", "Редактировать список исключений (YAML)", "编辑绕过列表（YAML）";
     yaml_format_error: "YAML format error", "Ошибка формата YAML", "YAML 格式错误";
     line_number: "Line {}", "Строка {}", "第 {} 行";
     save_anyway: "Save Anyway", "Всё равно сохранить", "仍然保存";
     rules_editor_title: "Edit Rules", "Редактирование правил", "编辑规则";
     rule_type: "Rule Type", "Тип правила", "规则类型";
     rule_payload: "Rule Payload", "Параметр правила", "规则内容";
-    payload_placeholder: "Enter payload", "Введите параметр правила", "输入载荷";
+    payload_placeholder: "Enter payload", "Введите параметр правила", "输入规则内容";
     rule_proxy: "Proxy", "Прокси", "代理";
     proxy_placeholder: "Select or enter proxy", "Выберите или введите прокси", "选择或输入代理";
     add_rule_start: "Add Rule to Beginning", "Добавить в начало", "添加规则到开头";
     add_rule_end: "Add Rule to End", "Добавить в конец", "添加规则到末尾";
     instructions: "Instructions", "Инструкция", "说明";
     instructions_1: "1. Select a rule type from the dropdown", "1. Выберите тип правила в выпадающем списке", "1. 从下拉菜单中选择规则类型";
-    instructions_2: "2. Enter the payload", "2. Введите параметр правила", "2. 输入载荷";
+    instructions_2: "2. Enter the payload", "2. Введите параметр правила", "2. 输入规则内容";
     instructions_3: "3. Select a proxy and click Add Rule", "3. Выберите прокси и нажмите «Добавить правило»", "3. 选择代理并点击添加规则";
     current_rules: "Current Rules", "Текущие правила", "当前规则";
     no_rules: "No Rules", "Нет правил", "没有规则";
-    rules_hint: "The rules of the profile in use show here while the core runs.", "Здесь видны правила текущего профиля, пока работает ядро.", "核心运行时，这里显示当前配置的规则。";
+    rules_hint: "The rules of the profile in use show here while the core runs.", "Здесь видны правила текущего профиля, пока работает ядро.", "内核运行时，这里显示当前配置的规则。";
     no_groups: "No Proxy Groups", "Нет групп прокси", "没有代理组";
-    groups_hint: "The proxy groups of the profile in use show here while the core runs.", "Здесь видны группы прокси текущего профиля, пока работает ядро.", "核心运行时，这里显示当前配置的代理组。";
+    groups_hint: "The proxy groups of the profile in use show here while the core runs.", "Здесь видны группы прокси текущего профиля, пока работает ядро.", "内核运行时，这里显示当前配置的代理组。";
     no_matching_rules: "No Matching Rules", "Нет совпадающих правил", "没有匹配的规则";
     rules_load_error: "Failed to load rules", "Не удалось загрузить правила", "规则加载失败";
     rules_load_hint: "Saving is disabled so your existing rules are not overwritten. Use the YAML editor to fix the file manually.", "Сохранение отключено, чтобы не затереть уже добавленные правила. Откройте YAML-редактор, чтобы изменить файл вручную.", "已禁用保存，以免覆盖已添加的规则。可使用 YAML 编辑器手动修改文件。";
-    no_resolve: "Skip DNS Resolution (no-resolve)", "Не выполнять DNS-резолвинг (no-resolve)", "跳过 DNS 解析 (no-resolve)";
-    match_src: "Match Source IP (src)", "Сопоставлять с исходным IP (src)", "匹配来源 IP (src)";
+    no_resolve: "Skip DNS Resolution (no-resolve)", "Не выполнять DNS-резолвинг (no-resolve)", "跳过 DNS 解析（no-resolve）";
+    match_src: "Match Source IP (src)", "Сопоставлять с исходным IP (src)", "匹配来源 IP（src）";
     delete_rule: "Delete Rule", "Удалить правило", "删除规则";
     restore_rule: "Restore Rule", "Восстановить правило", "恢复规则";
     invalid_payload: "Invalid payload", "Неверное значение", "无效的规则内容";
@@ -566,14 +566,14 @@ texts! {
     schema_extra: "Property {} is not allowed.", "Свойство {} не допускается.", "不允许属性 {}。";
     schema_minimum: "Value is below the minimum of {}.", "Значение меньше минимума {}.", "值低于最小值 {}。";
     schema_maximum: "Value is above the maximum of {}.", "Значение больше максимума {}.", "值超过最大值 {}。";
-    schema_not: "Matches a schema that is not allowed.", "Соответствует недопустимой схеме.", "匹配了不允许的架构。";
-    schema_depends: "Object is missing property {} required by property {}.", "Нет свойства {}, которого требует свойство {}.", "缺少属性 {}，属性 {} 需要它。";
+    schema_not: "Matches a schema that is not allowed.", "Соответствует недопустимой схеме.", "匹配了不允许的 Schema。";
+    schema_depends: "Object is missing property {} required by property {}.", "Нет свойства {}, которого требует свойство {}.", "缺少属性 {}，它是属性 {} 所必需的。";
     // Logs.
     logs_title: "Logs", "Журнал", "实时日志";
     auto_scroll: "Auto-scroll", "Автопрокрутка", "自动滚动";
     clear_logs: "Clear Logs", "Очистить логи", "清空日志";
     no_logs: "No Logs Yet", "Логов пока нет", "暂无日志";
-    logs_hint: "Messages from the core show here while it runs.", "Здесь появятся сообщения ядра, пока оно работает.", "内核运行时，其消息会显示在这里。";
+    logs_hint: "Messages from the core show here while it runs.", "Здесь появятся сообщения ядра, пока оно работает.", "内核运行时，这里显示内核输出的消息。";
 
     // The controller.
     controller_section: "Controller Settings", "Настройки контроллера", "控制器设置";
@@ -596,21 +596,21 @@ texts! {
     copied: "Copied", "Скопировано", "已复制";
     checking: "Checking…", "Проверка…", "正在检查…";
     could_not_check: "Couldn’t check", "Не удалось проверить", "无法检查";
-    check_again: "Check again with the button above", "Проверьте снова кнопкой выше", "用上方按钮重新检查";
+    check_again: "Check again with the button above", "Проверьте снова кнопкой выше", "点击上方按钮重新检查";
     while_connected: "Shown while connected", "Показывается при подключении", "连接后显示";
     not_in_global: "Not available in Global mode", "Недоступно в глобальном режиме", "全局模式下不可用";
     ask_title: "Show your IP addresses?", "Показывать ваши IP-адреса?", "显示你的 IP 地址？";
-    ask_text: "Noctur asks ipwho.is, ipify.org, ipinfo.io and ip.sb which addresses websites see, without the proxy and through it.", "Noctur спросит у ipwho.is, ipify.org, ipinfo.io и ip.sb, какие адреса видят сайты без прокси и через него.", "Noctur 会向 ipwho.is、ipify.org、ipinfo.io 和 ip.sb 查询网站看到的地址：不经代理时和经过代理时。";
+    ask_text: "Noctur asks ipwho.is, ipify.org, ipinfo.io and ip.sb which addresses websites see, without the proxy and through it.", "Noctur спросит у ipwho.is, ipify.org, ipinfo.io и ip.sb, какие адреса видят сайты без прокси и через него.", "Noctur 会向 ipwho.is、ipify.org、ipinfo.io 和 ip.sb 查询网站在不经代理和经过代理时看到的地址。";
     ask_yes: "Show Addresses", "Показывать", "显示地址";
     ask_no: "Not Now", "Не сейчас", "暂不";
 
     // The menus.
     show_window: "Show Window", "Показать окно", "显示窗口";
     retest: "Retest", "Повторить тест", "重新测试";
-    outbound_mode: "Outbound Mode ({})", "Режим маршрутизации ({})", "出站模式 ({})";
+    outbound_mode: "Outbound Mode ({})", "Режим маршрутизации ({})", "出站模式（{}）";
     rule_mode: "Rule Mode", "Режим правил", "规则模式";
     global_mode: "Global Mode", "Глобальный режим", "全局模式";
-    connection_by: "Connection ({})", "Подключение ({})", "连接方式 ({})";
+    connection_by: "Connection ({})", "Подключение ({})", "连接方式（{}）";
     // The menu bar's items on macOS, with the value in use as the second line.
     outbound_mode_item: "Outbound Mode", "Режим маршрутизации", "出站模式";
     connection_item: "Connection", "Подключение", "连接方式";
@@ -646,7 +646,7 @@ texts! {
     import_name: "Name: {}", "Имя: {}", "名称：{}";
     import_server: "Server: {}", "Сервер: {}", "服务器：{}";
     import_http: "The address is not encrypted (plain http): anyone on the network path can read and change the subscription", "Адрес без шифрования (http): любой на пути по сети может прочитать и подменить подписку", "此地址未加密（http）：网络路径上的任何人都能读取并篡改订阅";
-    import_warning: "Please ensure that the subscription config source is trusted, malicious configs may affect your network security", "Убедитесь, что источник конфигурации подписки надёжен: вредоносные конфигурации могут повлиять на безопасность вашей сети", "请确保订阅配置来源可信，恶意配置可能影响您的网络安全";
+    import_warning: "Please ensure that the subscription config source is trusted, malicious configs may affect your network security", "Убедитесь, что источник конфигурации подписки надёжен: вредоносные конфигурации могут повлиять на безопасность вашей сети", "请确保订阅配置来源可信，恶意配置可能影响你的网络安全";
     import: "Import", "Импорт", "导入";
     imported: "Profile imported successfully", "Подписка успешно импортирована", "订阅导入成功";
 
@@ -665,21 +665,21 @@ texts! {
     profile_unreadable: "The Profile Cannot Be Read", "Профиль не читается", "无法读取配置";
     tun_off: "TUN Did Not Start", "TUN не запустился", "TUN 未能启动";
     tun_off_text: "The core could not start TUN, so Noctur turned it off. Quit any other VPN app, then connect again.", "Ядро не смогло запустить TUN, поэтому Noctur его выключил. Закройте другие VPN-приложения и подключитесь снова.", "内核无法启动 TUN，Noctur 已将其关闭。如果正在运行其他 VPN 应用，请先退出，然后重新连接。";
-    tun_not_permitted: "The core has no permission to create a TUN yet. Allow it on the Core page.", "У ядра пока нет разрешения создать TUN. Разрешите это на странице «Ядро».", "内核尚无创建 TUN 的权限。请在内核页面允许。";
+    tun_not_permitted: "The core has no permission to create a TUN yet. Allow it on the Core page.", "У ядра пока нет разрешения создать TUN. Разрешите это на странице «Ядро».", "内核尚无创建 TUN 的权限。请在“内核设置”页面授权。";
     older_runs: "Another Noctur Is Running", "Запущен другой Noctur", "另一个 Noctur 正在运行";
-    older_runs_text: "Noctur 1.5 uses the same settings. Quit it, then open Noctur again.", "Noctur 1.5 использует те же настройки. Закройте его и откройте Noctur снова.", "Noctur 1.5 使用相同的设置。请先退出它，再打开 Noctur。";
+    older_runs_text: "Noctur 1.5 uses the same settings. Quit it, then open Noctur again.", "Noctur 1.5 использует те же настройки. Закройте его и откройте Noctur снова.", "Noctur 1.5 使用相同的设置。请先退出 Noctur 1.5，再重新打开 Noctur。";
     no_port: "System Proxy Needs a Port", "Системному прокси нужен порт", "系统代理需要端口";
-    no_port_text: "The mixed port is 0. Set one in Settings.", "Смешанный порт равен 0. Укажите его в настройках.", "混合端口为 0。请在设置中设置一个端口。";
+    no_port_text: "The mixed port is 0. Set one in Settings.", "Смешанный порт равен 0. Укажите его в настройках.", "混合端口为 0。请在设置中指定一个端口。";
     port_closed: "Port {} Is Not Available", "Порт {} недоступен", "端口 {} 不可用";
     port_closed_text: "The core could not open this port, so System Proxy is off. Another app probably uses it: quit the other proxy app, or set another mixed port in Settings, then connect again.", "Ядро не смогло открыть этот порт, поэтому системный прокси выключен. Скорее всего, порт занят: закройте другое прокси-приложение или укажите в настройках другой смешанный порт и подключитесь снова.", "内核无法打开此端口，系统代理已关闭。该端口很可能被其他应用占用：请退出其他代理应用，或在设置中更换混合端口，然后重新连接。";
     mode_forbidden: "Global Mode Is Not Allowed", "Глобальный режим недоступен", "不允许全局模式";
     mode_forbidden_text: "This subscription allows the Rule mode only.", "Эта подписка разрешает только режим правил.", "此订阅仅允许规则模式。";
     not_added: "The Profile Was Not Added", "Профиль не добавлен", "未添加配置";
-    not_a_link: "This is not a web link.", "Это не веб-ссылка.", "这不是网页链接。";
+    not_a_link: "This is not a web link.", "Это не веб-ссылка.", "这不是有效的 http 或 https 链接。";
     duplicate: "This subscription already exists.", "Эта подписка уже существует.", "该订阅已存在。";
     no_such_profile: "This profile no longer exists.", "Этого профиля больше нет.", "该配置已不存在。";
     device_limit: "Device Limit Exceeded", "Лимит устройств превышен", "设备数量超限";
-    device_limit_text: "This subscription has reached its maximum number of devices. It was not added or updated.", "Достигнут максимальный лимит устройств для данной подписки. Подписка не была добавлена или обновлена.", "此订阅已达到最大设备数量限制。订阅未添加或更新。";
+    device_limit_text: "This subscription has reached its maximum number of devices. It was not added or updated.", "Достигнут максимальный лимит устройств для данной подписки. Подписка не была добавлена или обновлена.", "此订阅已达到最大设备数量限制，未能添加或更新。";
     not_a_profile: "This Is Not a mihomo Profile", "Это не профиль mihomo", "这不是 mihomo 配置";
     not_a_profile_text: "The link leads to something else, such as a web page or a list of servers for another app.", "По ссылке находится что-то другое: веб-страница или список серверов для другого приложения.", "该链接指向其他内容，例如网页或其他应用的服务器列表。";
     download_failed: "The Download Failed", "Загрузка не удалась", "下载失败";
@@ -687,20 +687,20 @@ texts! {
     certificate_expired: "The server’s certificate has expired.", "Срок действия сертификата сервера истёк.", "服务器证书已过期。";
     certificate_not_trusted: "The server’s certificate is not trusted.", "Сертификат сервера не является доверенным.", "服务器证书不受信任。";
     server_answered: "The server answered {}.", "Сервер ответил {}.", "服务器返回 {}。";
-    answer_too_large: "The server sent more than expected.", "Сервер прислал больше, чем ожидалось.", "服务器返回的内容超出预期。";
+    answer_too_large: "The server sent more than expected.", "Сервер прислал больше, чем ожидалось.", "服务器返回的数据过大。";
     core_refused: "The Core Refused This", "Ядро отклонило запрос", "内核拒绝了请求";
     core_silent: "The Core Does Not Answer", "Ядро не отвечает", "内核无响应";
-    command_failed: "A System Command Failed", "Системная команда не выполнена", "系统命令失败";
+    command_failed: "A System Command Failed", "Системная команда не выполнена", "系统命令执行失败";
     file_failed: "A File Could Not Be Read or Written", "Не удалось прочитать или записать файл", "无法读取或写入文件";
     core_not_authorized: "Core Not Authorized", "Ядро не авторизовано", "内核未授权";
-    core_not_authorized_text: "Other programs could have changed its file, so it gets no administrator rights. Reinstall Noctur, or download the core again.", "Его файл могли изменить другие программы, поэтому права администратора ему не выданы. Переустановите Noctur или скачайте ядро заново.", "其他程序可能改动过它的文件，因此未授予管理员权限。请重新安装 Noctur，或重新下载内核。";
+    core_not_authorized_text: "Other programs could have changed its file, so it gets no administrator rights. Reinstall Noctur, or download the core again.", "Его файл могли изменить другие программы, поэтому права администратора ему не выданы. Переустановите Noctur или скачайте ядро заново.", "其他程序可能修改过内核文件，因此未授予管理员权限。请重新安装 Noctur，或重新下载内核。";
     wrong_checksum: "The Downloaded File Is Not the Published One", "Загруженный файл не совпадает с опубликованным", "下载的文件与发布的不一致";
-    wrong_checksum_text: "Its SHA-256 is different. Nothing was installed.", "Его SHA-256 отличается. Ничего не установлено.", "其 SHA-256 不同。未安装任何内容。";
+    wrong_checksum_text: "Its SHA-256 is different. Nothing was installed.", "Его SHA-256 отличается. Ничего не установлено.", "SHA-256 校验值不匹配。未安装任何内容。";
     no_installer: "There is no installer for this system in the release.", "В выпуске нет установщика для этой системы.", "该版本没有适用于此系统的安装程序。";
     went_wrong: "Something Went Wrong", "Что-то пошло не так", "出错了";
     could_not_open: "Noctur Could Not Start", "Noctur не запустился", "Noctur 无法启动";
     quit: "Quit", "Выйти", "退出";
-    no_tun_in_development: "A development build keeps the TUN off. Choose Proxy.", "В сборке для разработки TUN выключен. Выберите «Прокси».", "开发版不启用 TUN。请选择代理。";
+    no_tun_in_development: "A development build keeps the TUN off. Choose Proxy.", "В сборке для разработки TUN выключен. Выберите «Прокси».", "开发版不启用 TUN。请选择“代理”。";
 }
 
 /// Puts the values into a text, in order.
@@ -749,6 +749,20 @@ impl Texts {
             },
         };
         fill(form, &[&n.to_string()])
+    }
+
+    /// "Invalid YAML: the reason", with the language's own colon.
+    pub fn with_reason(&self, what: &str, reason: &str) -> String {
+        match self.language {
+            Language::Chinese => format!("{what}：{reason}"),
+            _ => format!("{what}: {reason}"),
+        }
+    }
+
+    /// "Invalid payload. Expected format: example.com", with the language's own full stop and colon.
+    pub fn payload_error(&self, example: &str) -> String {
+        let stop = if self.language == Language::Chinese { "。" } else { ". " };
+        format!("{}{stop}{}", self.invalid_payload, self.with_reason(self.expected_format, example))
     }
 
     pub fn days_left(&self, days: i64) -> String {

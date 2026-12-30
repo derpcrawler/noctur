@@ -1587,7 +1587,7 @@ impl App {
                     Ok(text) => {
                         (Some(crate::editor::Document::new(&text, crate::editor::Kind::Yaml, false)), None)
                     }
-                    Err(e) => (None, Some(format!("{}: {e}", t.file_unreadable))),
+                    Err(e) => (None, Some(t.with_reason(t.file_unreadable, &e.to_string()))),
                 };
                 self.model.editor = Some(crate::model::EditorView {
                     opened: crate::model::Opened::next(),
@@ -3386,7 +3386,7 @@ impl App {
                             let line = crate::schema::broken(&text).map_or(1, |problem| problem.line);
                             document.problems = vec![crate::editor::Problem {
                                 line,
-                                message: format!("{}: {e}", t.invalid_yaml),
+                                message: t.with_reason(t.invalid_yaml, &e.to_string()),
                             }];
                             editor.yaml = Some(document);
                         }
