@@ -1037,7 +1037,10 @@ impl App {
         self.model.question = None;
         self.model.moving = false;
         self.focused = false;
-        self.window.take().map_or(Task::none(), window::close)
+        let close = self.window.take().map_or(Task::none(), window::close);
+        #[cfg(target_os = "macos")]
+        self.follow_dock();
+        close
     }
 
     /// Does what a menu or the About window asks for, with the window to show it in.
@@ -1145,7 +1148,19 @@ impl App {
             self.menu_bar.show_app_menu(menus::app(&self.model));
         }
         #[cfg(target_os = "macos")]
-        crate::mac::show_in_dock(app.get::<bool>("useDockIcon") != Some(false));
+        self.follow_dock();
+    }
+
+    /// Shows the app in the Dock or takes it out, as the settings say. A click on the app in the Dock's recent
+    /// apps or in the Finder puts it into the Dock whatever they say, and taking it out sends its window behind
+    /// those of other apps, so that waits until the window is closed.
+    #[cfg(target_os = "macos")]
+    fn follow_dock(&self) {
+        let Some(library) = &self.library else { return };
+        let shown = library.app_settings().get::<bool>("useDockIcon") != Some(false);
+        if shown || self.window.is_none() {
+            crate::mac::show_in_dock(shown);
+        }
     }
 
     fn on_key(&mut self, key: &keyboard::Key) -> Task<Message> {
