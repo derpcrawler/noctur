@@ -188,7 +188,11 @@ texts! {
     liquid_glass_help: "Glass that bends the moving background. Turn it off on slower computers for a lighter frosted look. Plain always uses the frosted look.", "Стекло, которое преломляет движущийся фон. На слабых компьютерах его можно выключить: останется более лёгкое матовое стекло. С вариантом «Без фона» стекло всегда матовое.", "玻璃会折射流动的背景。在性能较弱的电脑上可以关闭，改用更轻量的磨砂效果。选择“纯色”时始终使用磨砂效果。";
     show_tray: "Show Tray Icon", "Показать иконку в трее", "显示托盘图标";
     tray_servers: "Show Node Info in Tray Menu", "Показать информацию об узле в меню трея", "托盘菜单显示节点信息";
-    show_dock: "Show Dock Icon", "Показать иконку в Dock", "显示 Dock 图标";
+    dock_icon: "Dock Icon", "Иконка в Dock", "Dock 图标";
+    dock_help: "macOS shows Noctur's menu at the top of the screen only while Noctur is in the Dock. With Window: both appear with the window and go when you close it.", "macOS показывает меню Noctur вверху экрана, только пока Noctur есть в Dock. «С окном»: иконка и меню появляются вместе с окном и исчезают, когда вы его закрываете.", "只有当 Noctur 显示在 Dock 中时，macOS 才会在屏幕顶部显示它的菜单。选择“随窗口”时，图标和菜单随窗口出现，关闭窗口后消失。";
+    dock_always: "Always", "Всегда", "始终";
+    dock_window: "With Window", "С окном", "随窗口";
+    dock_never: "Never", "Никогда", "从不";
     on_top: "Always on Top", "Поверх всех окон", "窗口置顶";
     take_dns: "Take Over DNS Settings", "Управлять настройками DNS", "接管 DNS 设置";
     take_sniffer: "Take Over Domain Sniffing Settings", "Управлять настройками определения доменов", "接管域名嗅探设置";

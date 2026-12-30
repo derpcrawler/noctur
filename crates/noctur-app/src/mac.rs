@@ -12,10 +12,10 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{AnyThread, MainThreadMarker, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSApplicationWillTerminateNotification, NSEvent,
-    NSEventModifierFlags, NSEventType, NSMenu, NSMenuDidBeginTrackingNotification,
-    NSMenuDidEndTrackingNotification, NSScreen, NSToolbar, NSView, NSWindow, NSWindowToolbarStyle,
-    NSWorkspace, NSWorkspaceDidWakeNotification,
+    NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicy,
+    NSApplicationWillTerminateNotification, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
+    NSMenuDidBeginTrackingNotification, NSMenuDidEndTrackingNotification, NSScreen, NSToolbar, NSView,
+    NSWindow, NSWindowToolbarStyle, NSWorkspace, NSWorkspaceDidWakeNotification,
 };
 use objc2_foundation::{
     NSAppleEventDescriptor, NSAppleEventManager, NSBundle, NSError, NSLocale, NSNotification,
@@ -137,7 +137,9 @@ pub fn screens() -> Vec<Rectangle> {
     frames.iter().map(turned).collect()
 }
 
-/// Shows the app in the Dock, or only in the menu bar.
+/// Shows the app in the Dock, or only in the menu bar. macOS draws the menu of an app when it comes to the
+/// front: one that is there already, as after a click on its menu bar item, gets no menu by joining the Dock. So
+/// the app whose menu still shows comes to the front for a moment.
 pub fn show_in_dock(shown: bool) {
     let Some(main) = MainThreadMarker::new() else { return };
     let policy =
@@ -145,6 +147,14 @@ pub fn show_in_dock(shown: bool) {
     let app = NSApplication::sharedApplication(main);
     if app.activationPolicy() != policy {
         app.setActivationPolicy(policy);
+        let owner = NSWorkspace::sharedWorkspace().menuBarOwningApplication();
+        if let Some(owner) = owner.filter(|owner| {
+            shown && app.isActive() && owner.processIdentifier() != std::process::id().cast_signed()
+        }) {
+            owner.activateWithOptions(NSApplicationActivationOptions::empty());
+            #[expect(deprecated, reason = "its successor is only in macOS 14")]
+            app.activateIgnoringOtherApps(true);
+        }
     }
 }
 

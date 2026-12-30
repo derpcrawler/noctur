@@ -140,6 +140,36 @@ pub struct GroupView {
     pub expand: bool,
 }
 
+/// When Noctur is in the Dock on macOS, and with it has a menu in the menu bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DockIcon {
+    Always,
+    /// While its window is open.
+    WithWindow,
+    Never,
+}
+
+impl DockIcon {
+    pub const ALL: [Self; 3] = [Self::Always, Self::WithWindow, Self::Never];
+
+    /// Its name in the settings.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Always => "always",
+            Self::WithWindow => "window",
+            Self::Never => "never",
+        }
+    }
+
+    /// Until one is chosen, the switch of the versions up to 1.6.0 counts.
+    pub fn read(app: &AppSettings) -> Self {
+        let chosen =
+            app.0.str("dockIcon").and_then(|name| Self::ALL.into_iter().find(|icon| icon.name() == name));
+        let switch = if app.0.bool("useDockIcon") == Some(false) { Self::Never } else { Self::Always };
+        chosen.unwrap_or(switch)
+    }
+}
+
 impl GroupView {
     pub fn read(app: &AppSettings) -> Self {
         let lines = |key: &str| match app.get::<String>(key).as_deref() {
@@ -1247,6 +1277,17 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Guards against an update that puts Noctur back into the Dock of those who took it out.
+    #[test]
+    fn a_dock_icon_turned_off_in_an_earlier_version_stays_off() {
+        let mut app = crate::sample::state("home", true).unwrap().app;
+        assert_eq!(DockIcon::read(&app), DockIcon::Always);
+        app.0.set("useDockIcon", false);
+        assert_eq!(DockIcon::read(&app), DockIcon::Never);
+        app.0.set("dockIcon", "window");
+        assert_eq!(DockIcon::read(&app), DockIcon::WithWindow);
+    }
 
     // Guards against a web page that opens a second link while the user answers the first, so that the yes
     // adds the second one's subscription.

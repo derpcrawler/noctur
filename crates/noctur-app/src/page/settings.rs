@@ -5,7 +5,7 @@ use iced::{Alignment, Length, Padding};
 use noctur_core::settings::app::Method;
 
 use super::{HEADER, View, header, icon_button, scroll_bar, segmented};
-use crate::model::{Action, Model, Page, Typed, Value};
+use crate::model::{Action, DockIcon, Model, Page, Typed, Value};
 use crate::ui::glass::{Background, card};
 use crate::ui::icon::{Icon, icon};
 use crate::ui::look::{Look, Skin};
@@ -425,7 +425,16 @@ fn appearance(m: &Model) -> Vec<Row<'_>> {
         rows.push(line(m, t.tray_servers, None, flag(m, "proxyInTray")));
     }
     if cfg!(target_os = "macos") {
-        rows.push(line(m, t.show_dock, None, flag_on(m, "useDockIcon")));
+        let choices = DockIcon::ALL.map(DockIcon::name);
+        let chosen = DockIcon::ALL.iter().position(|choice| *choice == DockIcon::read(&m.app));
+        rows.push(line(
+            m,
+            t.dock_icon,
+            Some(t.dock_help),
+            segmented(m, vec![t.dock_always, t.dock_window, t.dock_never], chosen, move |at| {
+                Action::Set("dockIcon", Value::Text(choices[at].into()))
+            }),
+        ));
     }
     rows.push(line(m, t.on_top, None, toggle(m, m.on_top, Action::OnTop)));
     rows

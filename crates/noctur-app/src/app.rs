@@ -996,6 +996,8 @@ impl App {
             ..window::Settings::default()
         });
         self.window = Some(id);
+        #[cfg(target_os = "macos")]
+        self.follow_dock();
         Task::batch([opened.map(Message::Opened), read])
     }
 
@@ -1151,15 +1153,19 @@ impl App {
         self.follow_dock();
     }
 
-    /// Shows the app in the Dock or takes it out, as the settings say. A click on the app in the Dock's recent
-    /// apps or in the Finder puts it into the Dock whatever they say, and taking it out sends its window behind
-    /// those of other apps, so that waits until the window is closed.
+    /// Shows the app in the Dock or takes it out, as the settings and the window say. With Never, a click on the
+    /// app in the Dock's recent apps or in the Finder still puts it into the Dock, and taking it out sends its
+    /// window behind those of other apps, so that waits until the window is closed.
     #[cfg(target_os = "macos")]
     fn follow_dock(&self) {
+        use crate::model::DockIcon;
         let Some(library) = &self.library else { return };
-        let shown = library.app_settings().get::<bool>("useDockIcon") != Some(false);
-        if shown || self.window.is_none() {
-            crate::mac::show_in_dock(shown);
+        let open = self.window.is_some();
+        match DockIcon::read(&library.app_settings()) {
+            DockIcon::Always => crate::mac::show_in_dock(true),
+            DockIcon::WithWindow => crate::mac::show_in_dock(open),
+            DockIcon::Never if open => {}
+            DockIcon::Never => crate::mac::show_in_dock(false),
         }
     }
 
