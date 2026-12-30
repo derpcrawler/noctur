@@ -229,9 +229,10 @@ pub fn pressed(
 struct Drawing {
     shape: Shape,
     look: &'static Look,
-    /// The shape itself, in points from the corner of the primitive's bounds, which leave room for the
-    /// shadow.
-    inset: f32,
+    /// The shape itself: its corner, in points from the corner of the primitive's bounds, and its size.
+    /// The bounds leave room for the shadow, and hold only the part of a tall card that is in view.
+    from: Vector,
+    size: Size,
     time: f32,
     pointer: Option<Point>,
     glow: f32,
@@ -542,10 +543,10 @@ impl Primitive for Drawing {
             && !matches!(self.shape, Shape::Primary | Shape::Graph(_));
         let mut uniforms = Uniforms {
             rect: [
-                (bounds.x + self.inset) * px,
-                (bounds.y + self.inset) * px,
-                (bounds.width - 2.0 * self.inset) * px,
-                (bounds.height - 2.0 * self.inset) * px,
+                (bounds.x + self.from.x) * px,
+                (bounds.y + self.from.y) * px,
+                self.size.width * px,
+                self.size.height * px,
             ],
             tint: parts(tint),
             shadow: parts(shadow),
@@ -665,6 +666,12 @@ struct Draw<'a> {
 
 impl Draw<'_> {
     fn shape(self, bounds: Rectangle, shape: Shape) {
+        self.shape_within(bounds, shape, None);
+    }
+
+    /// Draws only what lies in `view`. The graphics driver refuses an area over 8,192 pixels high, which a
+    /// card with a long list on it passes; the whole program would end there.
+    fn shape_within(self, bounds: Rectangle, shape: Shape, view: Option<Rectangle>) {
         let inset = match &shape {
             Shape::Background { .. } | Shape::Pane(_) | Shape::Rim(..) | Shape::Edge(..) => 0.0,
             // A moving lens's wide shadow reaches 1.6 offsets and 1.5 softnesses below it (glass.wgsl);
@@ -672,16 +679,22 @@ impl Draw<'_> {
             Shape::Lens(lens) => SHADOW_ROOM.max(1.6 * lens.shadow_offset + 1.5 * lens.shadow_softness + 1.0),
             _ => SHADOW_ROOM,
         };
+        let whole = bounds.expand(inset);
+        // A point more on each side, so that rounding to pixels cuts nothing off.
+        let Some(area) = view.map_or(Some(whole), |view| whole.intersection(&view.expand(1.0))) else {
+            return;
+        };
         let drawing = Drawing {
             shape,
             look: self.look,
-            inset,
+            from: Vector::new(bounds.x - area.x, bounds.y - area.y),
+            size: bounds.size(),
             time: self.time,
             pointer: self.pointer,
             glow: self.glow,
             slot: AtomicU32::new(0),
         };
-        iced_wgpu::primitive::Renderer::draw_primitive(self.renderer, bounds.expand(inset), drawing);
+        iced_wgpu::primitive::Renderer::draw_primitive(self.renderer, area, drawing);
     }
 }
 
@@ -846,6 +859,8 @@ pub struct Glass<'a, Message> {
     look: &'static Look,
     clock: Clock,
     pane: bool,
+    /// Whether it grows under the pointer.
+    grows: bool,
     on_press: Option<Box<dyn Fn(Point) -> Message + 'a>>,
 }
 
@@ -855,7 +870,7 @@ pub fn card<'a, Message>(
     clock: &Clock,
     content: impl Into<Element<'a, Message>>,
 ) -> Glass<'a, Message> {
-    Glass { content: content.into(), look, clock: clock.clone(), pane: false, on_press: None }
+    Glass { content: content.into(), look, clock: clock.clone(), pane: false, grows: true, on_press: None }
 }
 
 /// A plain pane without corners or a rim.
@@ -864,10 +879,16 @@ pub fn pane<'a, Message>(
     clock: &Clock,
     content: impl Into<Element<'a, Message>>,
 ) -> Glass<'a, Message> {
-    Glass { content: content.into(), look, clock: clock.clone(), pane: true, on_press: None }
+    Glass { content: content.into(), look, clock: clock.clone(), pane: true, grows: false, on_press: None }
 }
 
 impl<'a, Message> Glass<'a, Message> {
+    /// Keeps its size under the pointer, and only lights up: a card that holds a whole list.
+    pub fn still(mut self) -> Self {
+        self.grows = false;
+        self
+    }
+
     /// What a click does; it gets the pointer's place in the window.
     pub fn on_press(mut self, message: impl Fn(Point) -> Message + 'a) -> Self {
         self.on_press = Some(Box::new(message));
@@ -1026,9 +1047,15 @@ impl<Message> Widget<Message, Theme, Renderer> for Glass<'_, Message> {
             let hover = tree.state.downcast_ref::<Hover>();
             let over = hover.over.interpolate(0.0, 1.0, hover.now);
             let pointer = cursor.position();
-            Draw { look, time, pointer, glow: over, renderer }.shape(
-                bounds.expand(if super::motion::liquid() { LIQUID_GROWTH } else { GROWTH } * over),
+            let growth = match (self.grows, super::motion::liquid()) {
+                (false, _) => 0.0,
+                (true, true) => LIQUID_GROWTH,
+                (true, false) => GROWTH,
+            };
+            Draw { look, time, pointer, glow: over, renderer }.shape_within(
+                bounds.expand(growth * over),
                 Shape::Card(look.card, CARD_RADIUS),
+                Some(*viewport),
             );
         }
         renderer.with_layer(visible, |renderer| {

@@ -351,7 +351,7 @@ fn list<'a>(m: &'a Model, editor: &'a RuleEditor) -> View<'a> {
         let count = shown.len();
         // The list starts under the dialog's title and the list's head.
         let above = (m.size.height - (m.size.height - 111.0 - 48.0).max(360.0)) / 2.0 + 24.0 + 40.0 + 48.0;
-        windowed(m, LIST, editor.scrolled, above, 0.0, 0.0, scrolled, count, move |i| {
+        windowed(m, LIST, editor.scrolled, above, 0.0, 0.0, scrolled, count, super::Rows::Cards, move |i| {
             rule_row(m, &editor.items[shown[i]], shown[i])
         })
     };

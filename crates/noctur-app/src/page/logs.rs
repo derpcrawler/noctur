@@ -58,7 +58,15 @@ pub fn page(m: &Model) -> View<'_> {
             container(label(m.t.no_matches).size(14.0, 20.0).color(look.fg3)).padding([8.0, SIDE + 2.0]);
         return super::over(column![top, bar], cover, nothing);
     }
-    let list = column(shown.into_iter().map(|line| entry(m, line))).spacing(6).padding(Padding {
+    // One card for the whole log, with a line between its entries: they are read, not clicked.
+    let mut entries = column![].padding([2, 0]);
+    for (i, line) in shown.into_iter().enumerate() {
+        if i > 0 {
+            entries = entries.push(super::divider(look));
+        }
+        entries = entries.push(entry(m, line));
+    }
+    let list = container(card(look, &m.clock, entries).still()).padding(Padding {
         top: cover,
         right: SIDE,
         bottom: 12.0,
@@ -92,10 +100,10 @@ fn entry<'a>(m: &'a Model, line: &'a Line) -> View<'a> {
                 border: iced::border::rounded(4),
                 ..Default::default()
             });
-    let head = row![tag, label(line.time.as_str()).size(12.0, 16.0).color(look.fg3)]
+    let head = row![tag, label(line.time.as_str()).size(12.0, 16.0).color(look.fg2)]
         .spacing(8)
         .align_y(Alignment::Center);
     let words =
         column![head, label(line.payload.as_str()).size(13.5, 19.0).color(look.fg).wrapped()].spacing(4);
-    card(look, &m.clock, container(words).padding([8, 12]).width(Length::Fill)).into()
+    container(words).padding([8, 14]).width(Length::Fill).into()
 }

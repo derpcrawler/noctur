@@ -5,9 +5,8 @@ use iced::widget::{column, container, mouse_area, row, space};
 use iced::{Alignment, Length, Padding};
 use noctur_core::api::Rule;
 
-use super::{HEADER, View, icon_button, search_field, windowed};
+use super::{HEADER, Rows, View, icon_button, search_field, windowed};
 use crate::model::{Action, Model, Page};
-use crate::ui::glass::card;
 use crate::ui::icon::Icon;
 use crate::ui::text::label;
 
@@ -60,6 +59,7 @@ pub fn page(m: &Model) -> View<'_> {
         22.0,
         Action::RulesScrolled,
         count,
+        Rows::OneCard,
         move |i| rule_row(m, shown[i]),
     );
     super::under_top(m, column![top, bar], cover, list)
@@ -69,7 +69,7 @@ fn rule_row<'a>(m: &'a Model, rule: &'a Rule) -> View<'a> {
     let look = m.look;
     // The final rule, Match, has no payload: it says what it covers.
     let payload = if rule.payload.is_empty() {
-        label(m.t.everything_else).size(14.0, 20.0).color(look.fg3)
+        label(m.t.everything_else).size(14.0, 20.0).color(look.fg2)
     } else {
         label(rule.payload.as_str()).size(14.0, 20.0).color(look.fg)
     };
@@ -82,5 +82,5 @@ fn rule_row<'a>(m: &'a Model, rule: &'a Rule) -> View<'a> {
         })
     };
     let words = column![payload, space().height(1), row![tag(&rule.kind), tag(&rule.proxy)].spacing(6)];
-    card(look, &m.clock, container(words).padding([0, 12]).center_y(48).width(Length::Fill)).into()
+    container(words).padding([0, 14]).center_y(Length::Fill).width(Length::Fill).into()
 }

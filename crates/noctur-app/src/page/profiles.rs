@@ -245,7 +245,7 @@ pub fn menu<'a>(m: &'a Model, menu: &'a ProfileMenu) -> View<'a> {
     for (i, (sign, text, action)) in entries.into_iter().enumerate() {
         let ink = if i == last { look.bad } else { look.fg };
         if i == last {
-            let line = container(space().height(1)).width(Length::Fill).style(move |_| look.line.into());
+            let line = super::divider(look);
             list = list.push(container(line).padding([4, 0]));
         }
         let content = row![

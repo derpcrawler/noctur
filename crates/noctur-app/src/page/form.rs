@@ -255,8 +255,7 @@ pub(super) fn ruled<'a>(m: &Model, rows: Vec<View<'a>>) -> iced::widget::Column<
     let mut list = column![];
     for (at, row) in rows.into_iter().enumerate() {
         if at > 0 {
-            list =
-                list.push(container(space().height(1)).width(Length::Fill).style(move |_| look.line.into()));
+            list = list.push(super::divider(look));
         }
         list = list.push(row);
     }

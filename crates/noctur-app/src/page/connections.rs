@@ -357,6 +357,7 @@ fn process_list(m: &Model) -> (View<'_>, bool) {
         22.0,
         Action::ConnectionsScrolled,
         count,
+        super::Rows::Cards,
         move |i| process_row(m, &list[i]),
     );
     (rows, true)
@@ -502,6 +503,7 @@ fn connection_list(m: &Model) -> (View<'_>, bool) {
         22.0,
         Action::ConnectionsScrolled,
         count,
+        super::Rows::Cards,
         move |i| connection_row(m, list[i]),
     );
     (rows, true)
@@ -678,7 +680,7 @@ fn table<'a>(m: &'a Model, list: Vec<&'a Entry>) -> View<'a> {
         );
     }
     head = head.push(space().width(CLOSE_COLUMN));
-    let rule = move || container(space().height(1)).width(Length::Fill).style(move |_| look.line.into());
+    let rule = move || super::divider(look);
     // No tint under the head: a tint's square corners would show past the card's round ones.
     let mut body = column![head];
     for entry in list {

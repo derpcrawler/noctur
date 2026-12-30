@@ -28,7 +28,7 @@ use iced::{Alignment, Color, Length};
 use crate::lang::fill;
 use crate::model::{Action, Delay, Model, Page};
 use crate::ui::Element;
-use crate::ui::glass::{Background, Under, pane, scroll_edge};
+use crate::ui::glass::{Background, Under, card, pane, scroll_edge};
 use crate::ui::icon::{Icon, icon};
 use crate::ui::press::press;
 use crate::ui::text::{Label, label};
@@ -558,8 +558,21 @@ fn segmented_on<'a>(
 /// grows under the pointer is cut off at the area's edge, and this leaves room for that.
 pub(super) const LIST_ROOM: f32 = 8.0;
 
-/// A list of rows of one height with 6 px between them, drawn only near what is in view, as 1.5's
-/// virtual lists. `above` is how far from the window's top the first row is; the list begins with
+/// The line between two rows of one card.
+fn divider<'a>(look: &'static crate::ui::look::Look) -> View<'a> {
+    container(space().height(1)).width(Length::Fill).style(move |_| look.line.into()).into()
+}
+
+/// How `windowed` shows its rows.
+#[derive(Clone, Copy, PartialEq)]
+enum Rows {
+    /// Cards of their own, 6 px apart: rows that can be clicked.
+    Cards,
+    /// All on one card with a line between them: rows that are only read.
+    OneCard,
+}
+
+/// A list of rows of one height, drawn only near what is in view, as 1.5's virtual lists. `above` is how far from the window's top the first row is; the list begins with
 /// `LIST_ROOM`, and `under` more when it scrolls under the page's top (`under_top`).
 #[allow(clippy::too_many_arguments)]
 fn windowed<'a>(
@@ -571,22 +584,26 @@ fn windowed<'a>(
     side: f32,
     on_scroll: fn(f32) -> Action,
     count: usize,
+    rows: Rows,
     row_at: impl Fn(usize) -> View<'a>,
 ) -> View<'a> {
-    const ROW: f32 = 48.0;
-    const GAP: f32 = 6.0;
-    let step = ROW + GAP;
+    let one_card = rows == Rows::OneCard;
+    let (height, gap) = if one_card { (50.0, 1.0) } else { (48.0, 6.0) };
+    let step = height + gap;
     let visible = (m.size.height - above).max(step);
     let first = ((scrolled / step) as usize).saturating_sub(4).min(count);
     let last = (first + (visible / step) as usize + 10).min(count);
     let mut list = column![space().height(first as f32 * step)];
     for i in first..last {
-        list = list.push(container(row_at(i)).height(ROW)).push(space().height(GAP));
+        let after = if one_card && i + 1 < count { divider(m.look) } else { space().height(gap).into() };
+        list = list.push(container(row_at(i)).height(height)).push(after);
     }
-    let list = container(list.push(space().height((count - last) as f32 * step))).padding(iced::Padding {
+    let list = list.push(space().height((count - last) as f32 * step));
+    let list: View = if one_card { card(m.look, &m.clock, list).still().into() } else { list.into() };
+    let list = container(list).padding(iced::Padding {
         top: LIST_ROOM + under,
         right: side,
-        bottom: 0.0,
+        bottom: if one_card { 12.0 } else { 0.0 },
         left: side,
     });
     let look = m.look;

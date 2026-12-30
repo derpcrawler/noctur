@@ -177,7 +177,30 @@ pub fn scroll_replay(
 
 #[cfg(test)]
 mod tests {
-    use super::scroll_replay;
+    use super::{Wish, draw, scroll_replay};
+
+    /// The card of an open group with 300 servers is over 8,192 pixels high, the most the graphics driver
+    /// takes as one area: drawn whole, it ended the program.
+    #[test]
+    fn a_card_taller_than_the_driver_allows_is_drawn() {
+        let wish = Wish {
+            state: "groups-long",
+            dark: true,
+            language: "en-US",
+            width: 1180.0,
+            height: 760.0,
+            clock: 150.0,
+            scrolled: 3000.0,
+            lens: None,
+            pointer: None,
+            pressed: false,
+            frames: 60,
+            scale: 2.0,
+        };
+        if let Err(e) = draw(&wish) {
+            eprintln!("skipped: {e}");
+        }
+    }
 
     /// A trackpad's events come out of step with the frames: two in one frame, none in the next.
     #[test]

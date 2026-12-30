@@ -80,7 +80,8 @@ pub(super) fn list_of<'a>(m: &'a Model, sections: Vec<Section<'a>>) -> iced::wid
             .face(Face::Mono)
             .weight(iced::font::Weight::Semibold)
             .size(11.0, 14.0)
-            .color(look.fg2);
+            .color(if look.dark { look.loose_strong } else { look.fg2 })
+            .shadowed(look.dark);
         body = body.push(container(title).padding(Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 4.0 }));
         body = body.push(rows_card(m, section.rows));
         body = body.push(section.after.map(|after| container(after).padding(Padding::ZERO.top(12).left(4))));
@@ -98,7 +99,8 @@ fn index<'a>(m: &Model, sections: &[Section<'a>]) -> View<'a> {
             .on(crate::ui::glass::PAGE)
             .corner(8.0),
         |menu, section| {
-            let text = label(section.title).medium().size(12.5, 18.75).width(Length::Fill);
+            let text =
+                label(section.title).medium().size(12.5, 18.75).width(Length::Fill).shadowed(look.dark);
             menu.push(container(text).padding([0, 10]), true)
         },
     );
@@ -188,8 +190,7 @@ pub(super) fn rows_card<'a>(m: &'a Model, rows: Vec<Row<'a>>) -> View<'a> {
     for (i, row) in rows.into_iter().enumerate() {
         list = list.push(row.view);
         if i + 1 < count {
-            list =
-                list.push(container(space().height(1)).width(Length::Fill).style(move |_| look.line.into()));
+            list = list.push(super::divider(look));
         }
     }
     card(look, &m.clock, list).into()

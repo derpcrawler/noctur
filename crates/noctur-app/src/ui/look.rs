@@ -104,7 +104,8 @@ pub const DARK: Look = Look {
     dark: true,
     mesh: [rgb(0x0b0b0e), rgb(0x121318), rgb(0x2c385c), rgb(0x647cc4), rgb(0x101115), rgb(0x0b0b0e)],
     fg: rgb(0xededed),
-    fg2: rgb(0xb9bac1),
+    // Light enough for the brightest blue that passes under a card.
+    fg2: rgb(0xd6d7dd),
     fg3: rgb(0x9d9ea6),
     accent: rgb(0x8fa8ff),
     accent_text: rgb(0xbecbf6),
@@ -118,7 +119,7 @@ pub const DARK: Look = Look {
     line_strong: rgba(0xededed, 0.14),
     loose: rgb(0xececee),
     loose_strong: WHITE,
-    card: Pane { tint: rgba(0x30333e, 0.34), saturation: 1.8, shadow: alpha(BLACK, 0.22) },
+    card: Pane { tint: rgba(0x30333e, 0.5), saturation: 1.8, shadow: alpha(BLACK, 0.22) },
     sidebar: Pane { tint: rgba(0x232325, 0.4), saturation: 1.3, shadow: Color::TRANSPARENT },
     groove: alpha(BLACK, 0.28),
     bar_groove: alpha(BLACK, 0.28),
@@ -140,6 +141,10 @@ pub const DARK: Look = Look {
     menu: rgb(0x1d1e22),
     menu_shadow: shadow(alpha(BLACK, 0.52), 16.0, 42.0),
 };
+
+/// Dark without the bright blue behind it, for Void and Plain: clearer cards and a quieter grey.
+const DARK_CALM: Look =
+    Look { fg2: rgb(0xb9bac1), card: Pane { tint: rgba(0x30333e, 0.34), ..DARK.card }, ..DARK };
 
 pub const LIGHT: Look = Look {
     dark: false,
@@ -196,7 +201,7 @@ pub const VOID_DARK: Look = Look {
     // The primary button is glass in the skin's accent, as in light.
     primary_glass: rgb(0xe5e5e5),
     primary_label: rgb(0x181a21),
-    ..DARK
+    ..DARK_CALM
 };
 
 pub const VOID_LIGHT: Look = Look {
@@ -219,7 +224,7 @@ const fn plain(look: Look, page: Color) -> Look {
 const PAGE_DARK: Color = rgb(0x141415);
 const PAGE_LIGHT: Color = rgb(0xfafafa);
 static PLAIN: [Look; 4] = [
-    plain(DARK, PAGE_DARK),
+    plain(DARK_CALM, PAGE_DARK),
     plain(LIGHT, PAGE_LIGHT),
     plain(VOID_DARK, PAGE_DARK),
     plain(VOID_LIGHT, PAGE_LIGHT),
