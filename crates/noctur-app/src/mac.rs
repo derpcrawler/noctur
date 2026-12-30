@@ -14,8 +14,8 @@ use objc2::{AnyThread, MainThreadMarker, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationWillTerminateNotification, NSEvent,
     NSEventModifierFlags, NSEventType, NSMenu, NSMenuDidBeginTrackingNotification,
-    NSMenuDidEndTrackingNotification, NSScreen, NSToolbar, NSView, NSWindowToolbarStyle, NSWorkspace,
-    NSWorkspaceDidWakeNotification,
+    NSMenuDidEndTrackingNotification, NSScreen, NSToolbar, NSView, NSWindow, NSWindowToolbarStyle,
+    NSWorkspace, NSWorkspaceDidWakeNotification,
 };
 use objc2_foundation::{
     NSAppleEventDescriptor, NSAppleEventManager, NSBundle, NSError, NSLocale, NSNotification,
@@ -173,6 +173,16 @@ fn observe(center: &NSNotificationCenter, name: &NSNotificationName, heard: impl
     let observer =
         unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) };
     // It is needed until the very end.
+    std::mem::forget(observer);
+}
+
+/// The same for what one window tells. The window is kept until the end.
+pub fn observe_of(name: &NSNotificationName, window: &NSWindow, heard: impl Fn() + 'static) {
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| heard());
+    let center = NSNotificationCenter::defaultCenter();
+    // SAFETY: as in `observe`, and the object is a window.
+    let observer =
+        unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), Some(window), None, &block) };
     std::mem::forget(observer);
 }
 

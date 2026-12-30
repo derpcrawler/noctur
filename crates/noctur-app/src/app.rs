@@ -31,7 +31,8 @@ use crate::message::{self, Message as Words};
 use crate::model::Opened;
 use crate::model::{
     Action, Busy, Change, EditorChange, Folder, Form, GroupFields, GroupView, Menu, Model, Page, Pick,
-    Purpose, Question, RuleChange, Side, Toast, Typed, UpdateLine, UpdatePhase, Value, ViewChange, end,
+    Purpose, Question, RuleChange, Side, Toast, Typed, UpdateCheck, UpdateLine, UpdatePhase, Value,
+    ViewChange, end,
 };
 use crate::pictures::{self, Picture};
 use crate::place::{self, Place};
@@ -173,6 +174,8 @@ enum Message {
     UpdateChosen(Result<noctur_core::update::Update, Error>),
     UpdateInstalled(Result<(), Error>),
     CoreVersion(Option<String>),
+    /// The About window was asked for, and this core runs.
+    About(Option<String>),
     CoreState(noctur_core::core::CoreVersions, TunRights),
     NewestCore(Result<noctur_core::core::CoreRelease, Error>),
     /// A core was switched to, downloaded or removed: the version now in use, if it is a downloaded one.
@@ -381,6 +384,7 @@ impl App {
         let told = system::listen();
         MenuBar::listen();
         let mut model = Model::new(Look::of(true), lang::texts(None, system::language().as_deref()));
+        model.native_update = cfg!(target_os = "macos");
         model.development = this_build::DEVELOPMENT;
         model.now = now();
         let app = App {
@@ -490,6 +494,8 @@ impl App {
             self.menus_stale = false;
             self.show_menus();
         }
+        #[cfg(target_os = "macos")]
+        crate::mac_windows::follow_update(&self.model);
         task
     }
 
@@ -707,23 +713,19 @@ impl App {
                 }
             },
             Message::UpdateChecked { result, said } => {
-                if said {
-                    self.model.checking_update = false;
-                    let t = self.model.t;
-                    let title = match &result {
-                        Ok(Some(update)) => fill(t.update_available, &[&update.version]),
-                        Ok(None) => fill(t.up_to_date, &[&self.model.version]),
-                        Err(_) => t.update_check_failed.into(),
-                    };
-                    self.post(Words { title, text: String::new(), support: None }, result.is_err());
+                // A check whose dialog was closed says nothing more.
+                if said && self.model.update_check == Some(UpdateCheck::Looking) {
+                    self.model.update_check = Some(match &result {
+                        Ok(Some(_)) => UpdateCheck::Found,
+                        Ok(None) => UpdateCheck::UpToDate,
+                        Err(_) => UpdateCheck::Failed,
+                    });
                 }
                 // A failed check shows nothing on Home, as in 1.5.
-                if let Ok(Some(update)) = result {
-                    let busy =
-                        self.model.update.as_ref().is_some_and(|line| line.phase != UpdatePhase::Offered);
-                    if !busy {
-                        self.offer(update);
-                    }
+                if let Ok(Some(update)) = result
+                    && !self.updating()
+                {
+                    self.offer(update);
                 }
             }
             Message::UpdateChosen(result) => {
@@ -762,6 +764,11 @@ impl App {
                 }
             }
             Message::CoreVersion(version) => self.model.core_version = version,
+            Message::About(core) => {
+                self.model.core_version = core;
+                #[cfg(target_os = "macos")]
+                crate::mac_windows::show_about(&self.model);
+            }
             Message::CoreState(versions, rights) => {
                 self.model.cores.versions = Some(versions);
                 self.model.cores.tun_rights = Some(rights);
@@ -1033,12 +1040,19 @@ impl App {
         self.window.take().map_or(Task::none(), window::close)
     }
 
+    /// Does what a menu or the About window asks for, with the window to show it in.
+    fn act_in_window(&mut self, action: Action) -> Task<Message> {
+        Task::batch([self.act(action), self.show_window("a menu item that needs it")])
+    }
+
     fn on_told(&mut self, what: Told) -> Task<Message> {
         match what {
             Told::Chosen(id) => match self.menu_bar.action(&id) {
-                // The pages of the app's menu need a window.
-                Some(action @ Action::Go(_)) => {
-                    Task::batch([self.act(action), self.show_window("a menu item that opens a page")])
+                // The pages and dialogs of the menus need a window.
+                Some(action @ Action::Go(_)) => self.act_in_window(action),
+                // On macOS the answer has a window of its own.
+                Some(action @ Action::CheckForUpdate) if !self.model.native_update => {
+                    self.act_in_window(action)
                 }
                 Some(action) => self.act(action),
                 None => Task::none(),
@@ -1054,6 +1068,22 @@ impl App {
                 Task::none()
             }
             Told::Link(link) => self.on_link(link),
+            Told::Pressed(button) => {
+                use system::WindowButton;
+                let action = match button {
+                    WindowButton::Licences => return self.act_in_window(Action::Go(Page::Attributions)),
+                    WindowButton::CheckForUpdates => Action::CheckForUpdate,
+                    WindowButton::Github => Action::OpenLink(menus::REPOSITORY.into()),
+                    WindowButton::Install => Action::InstallUpdate,
+                    WindowButton::Cancel => Action::CancelUpdate,
+                    WindowButton::Close => Action::CloseUpdateCheck,
+                    WindowButton::Release => match &self.model.update {
+                        Some(line) => Action::OpenLink(line.page.clone()),
+                        None => return Task::none(),
+                    },
+                };
+                self.act(action)
+            }
             Told::QuitAsked => self.act(Action::AskToQuit),
             Told::Shortcut(id) => match self.shortcuts.which(id) {
                 Some(setting) => self.on_shortcut(setting),
@@ -1130,6 +1160,9 @@ impl App {
         if let Some(editor) = &self.model.rule_editor {
             let close = if editor.asking { RuleChange::KeepEditing } else { RuleChange::Close };
             return if escape { self.act(Action::RuleEdit(close)) } else { Task::none() };
+        }
+        if self.model.update_check.is_some() && !self.model.native_update {
+            return if escape { self.act(Action::CloseUpdateCheck) } else { Task::none() };
         }
         if self.model.leaving.is_some() {
             let keep = Action::Draft(crate::model::DraftChange::KeepEditing);
@@ -1613,6 +1646,9 @@ impl App {
                     self.model.leaving = Some(page);
                     return Task::none();
                 }
+                if !self.model.native_update {
+                    self.model.update_check = None;
+                }
                 self.model.page = page;
                 self.model.seen.scrolled = 0.0;
                 self.model.menu = None;
@@ -1881,8 +1917,20 @@ impl App {
                 let level = if on { window::Level::AlwaysOnTop } else { window::Level::Normal };
                 return self.window.map_or(Task::none(), |id| window::set_level(id, level));
             }
+            Action::CloseUpdateCheck => self.model.update_check = None,
+            Action::About => {
+                // The core in use may have changed since its version was read.
+                return Task::future(async move {
+                    Message::About(library.api().version().await.ok().map(|version| version.version))
+                });
+            }
             Action::CheckForUpdate => {
-                self.model.checking_update = true;
+                // One that is under way is what there is to show.
+                if self.updating() {
+                    self.model.update_check = Some(UpdateCheck::Found);
+                    return Task::none();
+                }
+                self.model.update_check = Some(UpdateCheck::Looking);
                 return Task::future(async move {
                     let update = library.check_for_update().await;
                     Message::UpdateChecked { result: update, said: true }
@@ -2011,6 +2059,11 @@ impl App {
     }
 
     /// Shows a newer Noctur on Home.
+    /// An update was started, and has not ended.
+    fn updating(&self) -> bool {
+        self.model.update.as_ref().is_some_and(|line| line.phase != UpdatePhase::Offered)
+    }
+
     fn offer(&mut self, update: noctur_core::update::Update) {
         self.model.update = Some(UpdateLine {
             version: update.version.clone(),

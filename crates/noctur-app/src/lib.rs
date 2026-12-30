@@ -16,6 +16,8 @@ mod linux;
 mod logs;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+mod mac_windows;
 mod menu_bar;
 mod menus;
 mod message;

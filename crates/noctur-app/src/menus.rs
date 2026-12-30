@@ -7,7 +7,7 @@ use noctur_core::settings::core::Mode;
 use crate::lang::fill;
 use crate::model::{Action, Delay, Folder, Model, selected};
 
-const REPOSITORY: &str = "https://github.com/derpcrawler/noctur";
+pub const REPOSITORY: &str = "https://github.com/derpcrawler/noctur";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
@@ -37,7 +37,6 @@ pub enum Entry {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standard {
-    About,
     Hide,
     HideOthers,
     ShowAll,
@@ -142,7 +141,14 @@ pub fn bar(m: &Model, with_groups: bool) -> Vec<Entry> {
     let now = if m.method == Method::Tun { t.tun } else { t.system_proxy };
     let methods = vec![method(t.tun, Method::Tun), method(t.system_proxy, Method::SysProxy)];
     menu.push(with_value(t.connection_item, t.connection_by, now, methods));
+    // Without an icon in the Dock macOS shows no menu of the app, and the other systems have none.
+    menu.push(Entry::Line);
+    if cfg!(target_os = "macos") {
+        menu.push(item(t.about_noctur, Action::About));
+    }
     menu.extend([
+        item(t.check_updates_item, Action::CheckForUpdate),
+        item(t.settings_item, Action::Go(crate::model::Page::Settings)),
         Entry::Line,
         item(t.restart_app, Action::Restart),
         // Ctrl on Windows, as in 1.5: a Windows menu cannot show the Windows key, and drops the item.
@@ -162,14 +168,15 @@ fn written(m: &Model, delay: Delay) -> String {
 
 /// The app's own menu on macOS.
 pub fn app(m: &Model) -> Vec<Entry> {
-    use Standard::{About, Close, Copy, Cut, Hide, HideOthers, Minimize, Paste, SelectAll, ShowAll, ToFront};
+    use Standard::{Close, Copy, Cut, Hide, HideOthers, Minimize, Paste, SelectAll, ShowAll, ToFront};
     let t = m.t;
     let menu = |text: &str, entries| Entry::Menu { text: text.into(), note: String::new(), entries };
     vec![
         menu(
             "Noctur",
             vec![
-                Entry::System(About, t.about_noctur),
+                item(t.about_noctur, Action::About),
+                item(t.check_updates_item, Action::CheckForUpdate),
                 Entry::Line,
                 keyed(t.settings_item, "Cmd+,", Action::Go(crate::model::Page::Settings)),
                 Entry::Line,

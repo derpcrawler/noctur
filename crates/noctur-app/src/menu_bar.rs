@@ -3,9 +3,7 @@
 
 use std::collections::HashMap;
 
-use tray_icon::menu::{
-    AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
-};
+use tray_icon::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::menus::{Entry, Standard};
@@ -32,12 +30,6 @@ struct AppMenu {
     entries: Vec<Entry>,
     actions: HashMap<String, Action>,
 }
-
-/// The GPL asks a changed version to name what it comes from. Settings, About, Open-Source Attributions
-/// says the same at more length; ATTRIBUTIONS.md has the full list.
-const CREDITS: &str = "Noctur is free software under GPL-3.0. It is a rewrite in Rust of Noctur 1.5, which was \
-    based on mihomo by MetaCubeX, Mihomo Party by pompurin404, Sparkle by xishang0128 and Koala Clash by \
-    coolcoala. The full list with licences is in ATTRIBUTIONS.md in Noctur's source.";
 
 impl MenuBar {
     /// Sends clicks on the items and on the icon to the app. Once, at the start.
@@ -209,15 +201,6 @@ fn plain(text: &str) -> String {
 fn standard(what: Standard, text: &str) -> PredefinedMenuItem {
     let text = Some(text);
     match what {
-        Standard::About => {
-            let about = AboutMetadata {
-                name: Some("Noctur".into()),
-                version: Some(env!("CARGO_PKG_VERSION").into()),
-                credits: Some(CREDITS.into()),
-                ..Default::default()
-            };
-            PredefinedMenuItem::about(text, Some(about))
-        }
         Standard::Hide => PredefinedMenuItem::hide(text),
         Standard::HideOthers => PredefinedMenuItem::hide_others(text),
         Standard::ShowAll => PredefinedMenuItem::show_all(text),

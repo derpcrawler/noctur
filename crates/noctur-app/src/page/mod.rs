@@ -19,6 +19,7 @@ mod settings;
 mod sheets;
 mod sidebar;
 mod toast;
+mod update;
 mod welcome;
 
 use iced::widget::{column, container, mouse_area, row, scrollable, space, stack};
@@ -53,6 +54,8 @@ pub use resources::{GEO_LINKS, saved_interval, saved_link};
 pub use rule_editor::LIST as RULE_LIST;
 pub use settings::{LIST as SETTINGS_LIST, go_to_section, scrolled as settings_scrolled};
 pub use sheets::new_field;
+#[cfg(target_os = "macos")]
+pub use update::{note_lines, step as update_step};
 
 type View<'a> = Element<'a, Action>;
 
@@ -139,6 +142,9 @@ pub fn window(m: &Model) -> View<'_> {
         if let Some(entry) = &m.seen.detail {
             layers = layers.push(connections::detail(m, entry));
         }
+    }
+    if let Some(check) = m.update_check.filter(|_| !m.native_update) {
+        layers = layers.push(update::update(m, check));
     }
     if let Some(form) = &m.form {
         layers = layers.push(form::form(m, form));

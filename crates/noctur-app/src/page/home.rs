@@ -774,25 +774,19 @@ fn update_line<'a>(m: &'a Model, line: &'a UpdateLine) -> View<'a> {
             let share = f32::from(percent) / 100.0;
             row = row
                 .push(mark)
-                .push(words(fill(t.downloading_update, &[version])))
+                .push(words(super::update::step(m, line)))
                 .push(container(usage(m, share)).width(140))
                 .push(label(format!("{percent}%")).face(Face::Mono).size(11.5, 16.0).color(look.fg2))
                 .push(link(t.cancel, Action::CancelUpdate));
         }
         UpdatePhase::Confirm | UpdatePhase::Installing | UpdatePhase::Restarting => {
-            let text = match line.phase {
-                _ if cfg!(windows) => fill(t.closing_for_update, &[version]),
-                UpdatePhase::Confirm => fill(t.confirm_update, &[version]),
-                UpdatePhase::Installing => fill(t.installing_update, &[version]),
-                _ => t.restarting_update.into(),
-            };
-            row = row.push(mark).push(icon(Icon::Spinner, 14.0).spinning(true)).push(words(text));
+            let text = words(super::update::step(m, line));
+            row = row.push(mark).push(icon(Icon::Spinner, 14.0).spinning(true)).push(text);
         }
-        UpdatePhase::Failed { install } => {
-            let text = if install { t.update_install_failed } else { t.update_download_failed };
+        UpdatePhase::Failed { .. } => {
             row = row
                 .push(icon(Icon::Alert, 16.0).color(look.slow))
-                .push(words(fill(text, &[version])))
+                .push(words(super::update::step(m, line)))
                 .push(link(t.from_github, Action::OpenLink(line.page.clone())))
                 .push(main(t.try_again, Action::InstallUpdate));
         }
@@ -814,10 +808,10 @@ fn update_line<'a>(m: &'a Model, line: &'a UpdateLine) -> View<'a> {
     if !line.notes_open || line.phase != UpdatePhase::Offered {
         return row.into();
     }
-    // The notes under the line, in place of 1.5's popover. They are shown as written, without Markdown.
+    // The notes under the line, in place of 1.5's popover.
     let notes = column![
         label(fill(t.notes_title, &[version])).weight(Weight::Semibold).size(13.0, 20.0).color(look.fg),
-        label(line.notes.trim()).size(12.5, 18.0).color(look.fg2).wrapped().width(Length::Fill),
+        super::update::note_text(m, &line.notes),
         // The line above holds the update's button; the notes add only the release page.
         row![space().width(Length::Fill), link(t.on_github, Action::OpenLink(line.page.clone()))]
             .align_y(Alignment::Center),

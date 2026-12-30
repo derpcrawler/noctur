@@ -19,6 +19,9 @@ pub enum Told {
     Link(String),
     /// The app was opened again, in the Dock or the Finder.
     Reopened,
+    /// macOS: a button of the About window or the one of an update.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Pressed(WindowButton),
     /// Quit in the Dock.
     QuitAsked,
     WokeUp,
@@ -32,6 +35,35 @@ pub enum Told {
     /// Windows: the apps' theme changed, dark or not.
     #[cfg_attr(not(windows), allow(dead_code))]
     AppsDark(bool),
+}
+
+/// The buttons of the windows macOS draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum WindowButton {
+    CheckForUpdates,
+    Github,
+    Licences,
+    Install,
+    /// Ends an update that was started.
+    Cancel,
+    /// Closes the window of an update.
+    Close,
+    /// The release's page.
+    Release,
+}
+
+#[cfg(target_os = "macos")]
+impl WindowButton {
+    pub const ALL: [Self; 7] = [
+        Self::CheckForUpdates,
+        Self::Github,
+        Self::Licences,
+        Self::Install,
+        Self::Cancel,
+        Self::Close,
+        Self::Release,
+    ];
 }
 
 static TO_APP: OnceLock<UnboundedSender<Told>> = OnceLock::new();

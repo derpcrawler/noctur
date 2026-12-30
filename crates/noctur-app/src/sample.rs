@@ -362,7 +362,7 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
         "update" | "update-notes" | "update-downloading" => {
             m.update = Some(crate::model::UpdateLine {
                 version: "1.6.1".into(),
-                notes: "Faster start.\nProfiles can be dragged.".into(),
+                notes: "### New\n\n- Proxy chains.\n- Split Tunneling: choose which apps and sites go direct, through a group or nowhere.\n- Hide servers that time out.\n- macOS: show the speed in the menu bar.\n\n### Fixed\n\n- Corrected texts in the Chinese translation.\n- Small interface improvements and tweaks.\n- Faster start.\n- Profiles can be dragged.\n- Less memory in the menu bar.\n- Fewer requests.".into(),
                 page: "https://example.com/release".into(),
                 installable: true,
                 phase: if name == "update-downloading" {
@@ -371,6 +371,18 @@ pub fn state(name: &str, dark: bool) -> Option<Model> {
                     crate::model::UpdatePhase::Offered
                 },
                 notes_open: name == "update-notes",
+            });
+        }
+        "update-dialog" | "update-dialog-downloading" | "update-dialog-none" => {
+            m = state(
+                if name == "update-dialog-downloading" { "update-downloading" } else { "update" },
+                dark,
+            )?;
+            m.page = crate::model::Page::Settings;
+            m.update_check = Some(if name == "update-dialog-none" {
+                crate::model::UpdateCheck::UpToDate
+            } else {
+                crate::model::UpdateCheck::Found
             });
         }
         "settings" => {}

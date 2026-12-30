@@ -244,6 +244,16 @@ pub struct UpdateLine {
     pub notes_open: bool,
 }
 
+/// How a check for updates that was asked for stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateCheck {
+    Looking,
+    UpToDate,
+    Failed,
+    /// A newer version is there, in the model's `update`.
+    Found,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdatePhase {
     Offered,
@@ -538,7 +548,12 @@ pub enum Action {
     /// Connects or disconnects with one method, as the switches of Settings, Connection do.
     UseMethod(Method, bool),
     OnTop(bool),
+    /// Looks for a newer Noctur, and says so in a dialog.
     CheckForUpdate,
+    CloseUpdateCheck,
+    /// macOS: opens the About window.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    About,
     /// Windows: lets the app and its cores through the firewall again.
     ResetFirewall,
     /// Windows: the tool that lets Store apps reach the proxy.
@@ -951,7 +966,10 @@ pub struct Model {
     pub on_top: bool,
     /// The first start: the minimalistic Home is picked.
     pub wants_minimal: bool,
-    pub checking_update: bool,
+    /// The dialog about a check for updates that was asked for.
+    pub update_check: Option<UpdateCheck>,
+    /// The system shows it in a window of its own, so the pages do not.
+    pub native_update: bool,
     /// Windows: the firewall rules are being made again.
     pub resetting_firewall: bool,
     /// The running core's version.
@@ -1068,7 +1086,8 @@ impl Model {
             starts_at_login: None,
             on_top: false,
             wants_minimal: false,
-            checking_update: false,
+            update_check: None,
+            native_update: false,
             resetting_firewall: false,
             core_version: None,
             version: env!("CARGO_PKG_VERSION").into(),

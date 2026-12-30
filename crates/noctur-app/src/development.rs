@@ -47,6 +47,10 @@ pub fn options() -> Options {
     };
     let mut options = Options::new(locations, env!("CARGO_PKG_VERSION"));
     options.runner = Arc::new(Recorder);
+    // A stand-in for GitHub, to try an update: `NOCTUR_GITHUB=http://127.0.0.1:8080`.
+    if let Ok(github) = std::env::var("NOCTUR_GITHUB") {
+        options.github = github;
+    }
     options
 }
 

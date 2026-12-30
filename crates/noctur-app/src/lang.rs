@@ -224,7 +224,9 @@ texts! {
     attr_mono: "The font for addresses and code", "Шрифт для адресов и кода", "地址与代码字体";
     attr_twemoji: "Flags in server names", "Флаги в названиях серверов", "节点名称中的旗帜图标";
     update_available: "A new version of Noctur is available: {}", "Доступна новая версия Noctur: {}", "Noctur 有新版本：{}";
-    up_to_date: "Noctur is up to date ({})", "У вас последняя версия Noctur ({})", "Noctur 已是最新版本（{}）";
+    up_to_date: "Noctur is up to date", "У вас последняя версия Noctur", "Noctur 已是最新版本";
+    new_version: "Noctur {} Is Available", "Доступна версия Noctur {}", "Noctur {} 已可更新";
+    you_have: "You have version {}.", "Установлена версия {}.", "当前版本：{}。";
     update_check_failed: "Couldn't check for updates. Try again later.", "Не удалось проверить обновления. Попробуйте позже.", "无法检查更新，请稍后再试。";
 
     // The update on Home.
@@ -618,6 +620,12 @@ texts! {
     restart_app: "Restart App", "Перезапустить приложение", "重启应用";
     quit_noctur: "Quit Noctur", "Выйти из Noctur", "退出 Noctur";
     about_noctur: "About Noctur", "О программе Noctur", "关于 Noctur";
+    check_updates_item: "Check for Updates…", "Проверить обновления…", "检查更新…";
+    about_client: "mihomo client", "Клиент mihomo", "mihomo 客户端";
+    about_version: "Version", "Версия", "版本";
+    about_build: "Build", "Сборка", "构建";
+    about_free: "Free software under GPL-3.0", "Свободная программа под лицензией GPL-3.0", "基于 GPL-3.0 许可的自由软件";
+    about_licences: "Licences", "Лицензии", "许可证";
     settings_item: "Settings…", "Настройки…", "设置…";
     hide_noctur: "Hide Noctur", "Скрыть Noctur", "隐藏 Noctur";
     hide_others: "Hide Others", "Скрыть остальные", "隐藏其他";
@@ -937,7 +945,8 @@ mod tests {
             |t: &Texts| t.file_selected,
             |t: &Texts| t.edited,
             |t: &Texts| t.update_available,
-            |t: &Texts| t.up_to_date,
+            |t: &Texts| t.you_have,
+            |t: &Texts| t.new_version,
             |t: &Texts| t.same_as_built_in,
             |t: &Texts| t.core_in_use_now,
             |t: &Texts| t.profile_port,
